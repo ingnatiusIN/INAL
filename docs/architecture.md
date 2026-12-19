@@ -1,0 +1,29 @@
+# INAL 架构
+## 定位
+个人应用中心，仅自己的应用；GitHub 分发，Scriptable 运行，本地优先。Hub 采用类似 App Store 的商店、我的应用、设置三类入口。
+## 分层
+- Launcher：最小稳定入口及独立恢复菜单；Hub 故障时仍可启动恢复。
+- Hub：目录、安装、更新、打开、回滚、卸载、全局设置。
+- Apps：各自版本、数据、入口与 UI。支持交互界面、脚本任务、自动化、小组件。
+- SDK：按需复用存储、网络、WebView 桥、AI、主题机制、备份、日志；不要求应用依赖所有公共模块。构建时固定依赖版本。
+## 目标仓库
+```text
+launcher.js
+registry.json
+hub/
+apps/<app-id>/
+shared/
+dist/
+tests/
+docs/
+.github/
+```
+源代码模块化；发布可打包为 Scriptable 兼容的单入口文件，避免 WebView 多文件加载风险。简单应用可保持单文件源代码。
+## 运行与更新
+规划统一 Hub、Action、Widget 入口；动作参数如 finance/record，桌面入口首次手动添加。支持手动与自动更新（自动由用户开启，默认手动）；检查失败不阻塞离线启动。更新采用固定 commit、暂存、验证、切换、回滚；保留数据。Hub 更新与应用更新分离。自动化、小组件运行时不得强制联网更新。
+## 数据
+沿用 INAL-Hub 本地根目录，programs/、data/<id>/、config/、backups/、cache/、logs/、temp/、system/ 按需创建。Keychain 保存密钥。iCloud 初期仅可选备份/恢复，不做实时双向同步。
+## 当前状态
+v0.1 启动器和 demo 已存在；其余为计划，尚未实现。现有招行写入、组件及账本保持不变，未来迁移须经验证。
+## 安全边界
+只接受本仓库可信代码。Scriptable 模块共用宿主权限，应用清单不能强制沙盒隔离；固定 commit 也不是签名验证。
