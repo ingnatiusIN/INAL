@@ -1,5 +1,5 @@
 // Generated from hub/style.css, hub/view.js, nexus/runtime.js.
-const HUB_CSS = ":root{color-scheme:light dark;--bg:#fafafa;--surface:#fff;--soft:#ececec;--ink:#161616;--muted:#626262;--line:#ddd;--accent:#161616;--on:#fff;--top:max(120px,calc(env(safe-area-inset-top,0px) + 56px));--bottom:calc(68px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,sans-serif}\n@media(prefers-color-scheme:dark){:root{--bg:#101010;--surface:#1a1a1a;--soft:#292929;--ink:#f4f4f4;--muted:#a5a5a5;--line:#353535;--accent:#f0f0f0;--on:#151515}}\n*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--ink)}[hidden]{display:none!important}button,input{font:inherit}button{border:0;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible,input:focus-visible{outline:2px solid var(--muted);outline-offset:2px}\nmain{position:fixed;top:var(--top);bottom:var(--bottom);left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);overflow:auto;-webkit-overflow-scrolling:touch}.screen{max-width:760px;margin:auto;padding:12px 22px 30px}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--muted);font-weight:700}header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 22px}h1{font-size:36px;letter-spacing:-1.4px;line-height:1.14;margin:0}h2{font-size:20px;margin:26px 0 12px;letter-spacing:-.3px}p{margin:8px 0;line-height:1.55;overflow-wrap:anywhere}small,.muted{color:var(--muted);font-size:13px}.hero{background:#191919;color:#fff;border-radius:22px;padding:24px;overflow:hidden;min-height:180px}.hero .eyebrow,.hero p{color:#bdbdbd}.hero h2{font-size:25px;margin:17px 0 6px}.hero-mark{font-size:62px;letter-spacing:-5px;font-weight:800;color:#555;text-align:right;line-height:1}.pill{min-height:44px;padding:0 16px;border-radius:100px;background:var(--accent);color:var(--on);font-size:14px;font-weight:650;white-space:nowrap}.outline{background:var(--soft);color:var(--ink)}.search{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:14px;margin:18px 0 4px;padding:0 14px;color:var(--muted)}.search input{width:100%;min-height:46px;border:0;background:none;color:var(--ink);font-size:16px}.app-row{display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}.app-label{display:flex;align-items:center;gap:12px;min-width:0;flex:1;background:none;padding:0;text-align:left}.appicon{width:56px;height:56px;border-radius:15px;background:var(--soft);display:grid;place-items:center;flex-shrink:0}.appicon svg{width:28px;height:28px}.app-text{display:flex;flex-direction:column;gap:4px;min-width:0}.app-text strong,.app-text small{overflow-wrap:anywhere}.empty{text-align:center;padding:34px 8px;color:var(--muted);font-size:14px}.back{background:none;min-height:44px;color:var(--muted);padding:0 8px 0 0}.detail-head{display:flex;gap:16px;align-items:flex-start;margin:12px 0 24px}.detail-head .appicon{width:84px;height:84px;border-radius:22px}.detail-head .appicon svg{width:42px;height:42px}.detail-head>div{flex:1;min-width:0}.detail-head h1{font-size:27px;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);text-align:center;padding:16px 0;gap:4px}.metrics>div+div{border-left:1px solid var(--line)}.metrics small,.metrics b{display:block}.metrics b{font-size:17px;margin-top:8px;overflow-wrap:anywhere}.metrics b.date{font-size:12px;margin-top:12px}.card{background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:17px}.card h2{margin:6px 0}.copy{white-space:pre-wrap}.summary{display:flex;align-items:baseline;gap:8px;background:var(--soft);padding:16px;border-radius:17px}.summary b{font-size:26px}.summary span{color:var(--muted);font-size:13px;margin-right:12px}.setting-list{border-radius:16px;background:var(--surface);border:1px solid var(--line);overflow:hidden}.setting-list>*{width:100%;min-height:54px;padding:12px 15px;background:none;display:flex;align-items:center;justify-content:space-between;text-align:left}.setting-list>*+*{border-top:1px solid var(--line)}.setting-list span{color:var(--muted);font-size:13px}.note{margin-top:18px}nav{position:fixed;bottom:0;left:0;right:0;height:var(--bottom);padding:4px max(18px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(18px,env(safe-area-inset-left,0px));border-top:1px solid var(--line);background:var(--surface);display:flex;justify-content:space-around}nav button{flex:1;max-width:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:none;color:var(--muted);font-size:11px}nav button[aria-current=page]{color:var(--ink);font-weight:700}nav svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#status{position:fixed;bottom:calc(var(--bottom) + 8px);left:20px;right:20px;max-width:720px;margin:auto;padding:13px;border-radius:14px;background:var(--accent);color:var(--on);font-size:13px;z-index:2;box-shadow:0 4px 20px #0003}.modal{position:fixed;inset:var(--top) 0 var(--bottom);z-index:4;background:#0007;display:grid;place-items:center;padding:22px}.dialog{background:var(--surface);border-radius:22px;padding:22px;width:min(100%,380px);border:1px solid var(--line)}.dialog h2{margin:0 0 10px}.dialog .actions{justify-content:flex-end}@media(max-width:360px){.screen{padding-inline:15px}.pill{padding-inline:12px}.appicon{width:48px;height:48px}h1{font-size:30px}}\n";
+const HUB_CSS = ":root{color-scheme:light dark;--bg:#fafafa;--surface:#fff;--soft:#ececec;--ink:#161616;--muted:#626262;--line:#ddd;--accent:#161616;--on:#fff;--top:max(120px,calc(env(safe-area-inset-top,0px) + 56px));--bottom:calc(68px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,sans-serif}\n@media(prefers-color-scheme:dark){:root{--bg:#101010;--surface:#1a1a1a;--soft:#292929;--ink:#f4f4f4;--muted:#a5a5a5;--line:#353535;--accent:#f0f0f0;--on:#151515}}\n*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--ink)}[hidden]{display:none!important}button,input{font:inherit}button{border:0;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible,input:focus-visible{outline:2px solid var(--muted);outline-offset:2px}\nmain{display:block;position:relative;padding-top:120px;padding-top:var(--top,120px);padding-bottom:100px;padding-bottom:calc(var(--bottom,68px) + 12px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}.screen{max-width:760px;margin:auto;padding:12px 22px 30px}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--muted);font-weight:700}header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 22px}h1{font-size:36px;letter-spacing:-1.4px;line-height:1.14;margin:0}h2{font-size:20px;margin:26px 0 12px;letter-spacing:-.3px}p{margin:8px 0;line-height:1.55;overflow-wrap:anywhere}small,.muted{color:var(--muted);font-size:13px}.hero{background:#191919;color:#fff;border-radius:22px;padding:24px;overflow:hidden;min-height:180px}.hero .eyebrow,.hero p{color:#bdbdbd}.hero h2{font-size:25px;margin:17px 0 6px}.hero-mark{font-size:62px;letter-spacing:-5px;font-weight:800;color:#555;text-align:right;line-height:1}.pill{min-height:44px;padding:0 16px;border-radius:100px;background:var(--accent);color:var(--on);font-size:14px;font-weight:650;white-space:nowrap}.outline{background:var(--soft);color:var(--ink)}.search{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:14px;margin:18px 0 4px;padding:0 14px;color:var(--muted)}.search input{width:100%;min-height:46px;border:0;background:none;color:var(--ink);font-size:16px}.app-row{display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}.app-label{display:flex;align-items:center;gap:12px;min-width:0;flex:1;background:none;padding:0;text-align:left}.appicon{width:56px;height:56px;border-radius:15px;background:var(--soft);display:grid;place-items:center;flex-shrink:0}.appicon svg{width:28px;height:28px}.app-text{display:flex;flex-direction:column;gap:4px;min-width:0}.app-text strong,.app-text small{overflow-wrap:anywhere}.empty{text-align:center;padding:34px 8px;color:var(--muted);font-size:14px}.back{background:none;min-height:44px;color:var(--muted);padding:0 8px 0 0}.detail-head{display:flex;gap:16px;align-items:flex-start;margin:12px 0 24px}.detail-head .appicon{width:84px;height:84px;border-radius:22px}.detail-head .appicon svg{width:42px;height:42px}.detail-head>div{flex:1;min-width:0}.detail-head h1{font-size:27px;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);text-align:center;padding:16px 0;gap:4px}.metrics>div+div{border-left:1px solid var(--line)}.metrics small,.metrics b{display:block}.metrics b{font-size:17px;margin-top:8px;overflow-wrap:anywhere}.metrics b.date{font-size:12px;margin-top:12px}.card{background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:17px}.card h2{margin:6px 0}.copy{white-space:pre-wrap}.summary{display:flex;align-items:baseline;gap:8px;background:var(--soft);padding:16px;border-radius:17px}.summary b{font-size:26px}.summary span{color:var(--muted);font-size:13px;margin-right:12px}.setting-list{border-radius:16px;background:var(--surface);border:1px solid var(--line);overflow:hidden}.setting-list>*{width:100%;min-height:54px;padding:12px 15px;background:none;display:flex;align-items:center;justify-content:space-between;text-align:left}.setting-list>*+*{border-top:1px solid var(--line)}.setting-list span{color:var(--muted);font-size:13px}.note{margin-top:18px}nav{position:fixed;bottom:0;left:0;right:0;height:var(--bottom);padding:4px max(18px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(18px,env(safe-area-inset-left,0px));border-top:1px solid var(--line);background:var(--surface);display:flex;justify-content:space-around}nav button{flex:1;max-width:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:none;color:var(--muted);font-size:11px}nav button[aria-current=page]{color:var(--ink);font-weight:700}nav svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#status{position:fixed;bottom:calc(var(--bottom) + 8px);left:20px;right:20px;max-width:720px;margin:auto;padding:13px;border-radius:14px;background:var(--accent);color:var(--on);font-size:13px;z-index:2;box-shadow:0 4px 20px #0003}.modal{position:fixed;inset:var(--top) 0 var(--bottom);z-index:4;background:#0007;display:grid;place-items:center;padding:22px}.dialog{background:var(--surface);border-radius:22px;padding:22px;width:min(100%,380px);border:1px solid var(--line)}.dialog h2{margin:0 0 10px}.dialog .actions{justify-content:flex-end}@media(max-width:360px){.screen{padding-inline:15px}.pill{padding-inline:12px}.appicon{width:48px;height:48px}h1{font-size:30px}}\n";
 // Hub renderer: source, bundled into the Nexus release.
 function hubMarkup(model) {
   const e = v => String(v == null ? "" : v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -19,10 +19,10 @@ function hubMarkup(model) {
   const details=apps.map(a=>'<section class="screen detail" data-detail-screen="'+e(a.id)+'" hidden><button class="back" data-back>‹ 返回</button><div class="detail-head">'+ico(a)+'<div><h1>'+e(a.name)+'</h1><p class="muted">'+e(a.description||"未提供简介")+'</p><div class="actions">'+primary(a)+(a.update?cmd("更新","install",a.id,"切换至 "+a.version+"？"):"")+'</div></div></div><div class="metrics"><div><small>发布版本</small><b>'+e(a.version)+'</b></div><div><small>安装包大小</small><b>'+e(fmt(a.packageSizeBytes))+'</b></div><div><small>发布日期</small><b class="date">'+e(date(a.publishedAt))+'</b></div></div><h2>关于此应用</h2><p class="copy">'+e(a.description||"未提供")+'</p><h2>数据与网络</h2><div class="card"><small>数据存储</small><p>'+e(a.storageDescription||"未提供")+'</p><small>网络需求</small><p>'+e(a.networkDescription||"未提供")+'</p></div><h2>版本动态</h2><div class="card"><strong>版本 '+e(a.version)+'</strong><p class="muted">'+e(date(a.publishedAt))+'</p><p class="copy">'+e(a.changelog||"未提供更新日志")+'</p></div>'+(a.installed?'<h2>应用管理</h2><div class="card"><p>已安装 v'+e(a.installedVersion)+'</p><div class="actions">'+(a.previousVersion?cmd("回滚至 "+a.previousVersion,"rollback",a.id,"切换到上一版本？数据不会回滚。"):"")+cmd("卸载","uninstall",a.id,"卸载应用并保留所有数据？","pill outline")+'</div></div>':'')+'</section>').join("");
   return '<section class="screen" data-screen="store"><div class="eyebrow">INAL / HUB</div><header><h1>探索</h1>'+cmd("刷新目录","refresh","","","pill outline")+'</header><div class="hero"><div class="eyebrow">PERSONAL APP LIBRARY</div><h2>你的应用，由你定义。</h2><p>本地优先 · 独立更新</p><div class="hero-mark">INAL.</div></div><label class="search"><span>⌕</span><input id="search" type="search" placeholder="搜索应用" aria-label="搜索应用"></label><h2>全部应用 <small>'+apps.length+'</small></h2><div id="store-list">'+list(apps)+'</div><div id="no-results" class="empty" hidden>没有匹配的应用</div></section>'+
     '<section class="screen" data-screen="library" hidden><div class="eyebrow">INAL / LIBRARY</div><header><h1>我的应用</h1>'+cmd("刷新目录","refresh","","","pill outline")+'</header><div class="summary"><b>'+installed.length+'</b><span>已安装</span><b>'+updates.length+'</b><span>可切换版本</span></div>'+(updates.length?'<h2>可用版本</h2>'+updates.map(a=>'<article class="app-row"><button class="app-label" data-detail="'+e(a.id)+'">'+ico(a)+'<span class="app-text"><strong>'+e(a.name)+'</strong><small>v'+e(a.installedVersion)+' → v'+e(a.version)+'</small></span></button>'+cmd("更新","install",a.id,"切换至 "+a.version+"？")+'</article>').join(""):"")+'<h2>已安装应用</h2>'+list(installed)+'</section>'+
-    '<section class="screen" data-screen="settings" hidden><div class="eyebrow">INAL / SYSTEM</div><header><h1>设置</h1></header><div class="card"><small>运行环境</small><h2>Nexus '+e(model.version)+'</h2><p class="muted">本地优先 · GitHub 分发</p></div><h2>系统管理</h2><div class="setting-list"><button data-command="refresh">刷新应用目录 <span>›</span></button><button data-command="recovery">系统更新与恢复 <span>›</span></button><button data-command="native">原生备用菜单 <span>›</span></button></div><h2>外观与数据</h2><div class="setting-list"><div>外观 <span>跟随系统</span></div><div>更新模式 <span>手动确认</span></div><div>存储 <span>本地</span></div></div><p class="muted note">AI、iCloud 备份及自动更新将在后续版本开放。</p></section>'+details;
+    '<section class="screen" data-screen="settings" hidden><div class="eyebrow">INAL / SYSTEM</div><header><h1>设置</h1></header><div class="card"><small>运行环境</small><h2>Nexus '+e(model.version)+'</h2><p class="muted">本地优先 · GitHub 分发</p></div><h2>系统管理</h2><div class="setting-list"><button data-command="refresh">刷新应用目录 <span>›</span></button><button data-command="recovery">系统更新与恢复 <span>›</span></button><button data-command="native">原生备用菜单 <span>›</span></button></div><h2>外观与数据</h2><div class="setting-list"><div>外观 <span>跟随系统</span></div><div>更新模式 <span>手动确认</span></div><div>存储 <span>本地</span></div></div><p class="muted note">兼容模式：选定系统操作后，点击左上角关闭按钮继续。AI、备份与自动更新尚未开放。</p></section>'+details;
 }
 function hubClient() {
-  var tab="store",detail="",pending=null,waiting=false,queued=null,receiver=null;
+  var tab="store",detail="",pending=null,waiting=false,ticket=0;
   var main=document.getElementById("main"), status=document.getElementById("status"), modal=document.getElementById("confirm");
   function showMessage(message){status.textContent=message||"";status.hidden=!message;}
   function render(reset){
@@ -32,7 +32,7 @@ function hubClient() {
     for(var j=0;j<screens.length;j++){var s=screens[j];s.hidden=detail?s.getAttribute("data-detail-screen")!==detail:s.getAttribute("data-screen")!==tab;}
     var nav=document.querySelectorAll("[data-tab]");
     for(var k=0;k<nav.length;k++)nav[k].setAttribute("aria-current",nav[k].getAttribute("data-tab")===tab?"page":"false");
-    if(reset)main.scrollTop=0;
+    if(reset)window.scrollTo(0,0);
   }
   function filter(){
     var search=document.getElementById("search");if(!search)return;
@@ -41,18 +41,10 @@ function hubClient() {
     document.getElementById("no-results").hidden=!q||n>0;
   }
   function send(op,id){
-    if(waiting)return;waiting=true;showMessage("正在处理…");
-    var action={op:op,id:id||""};
-    if(receiver){var cb=receiver;receiver=null;cb(action);}else queued=action;
+    if(waiting)return;waiting=true;
+    showMessage("操作已选择，请点左上角原生关闭按钮继续。");
+    location.href="https://inal.invalid/command/"+encodeURIComponent(op)+"/"+encodeURIComponent(id||"_")+"?n="+(++ticket);
   }
-  window.inalNext=function(cb){if(queued){var a=queued;queued=null;cb(a);}else receiver=cb;};
-  window.inalApply=function(markup,message){
-    waiting=false;
-    var old=document.getElementById("search"),q=old?old.value:"";
-    main.innerHTML=markup;var next=document.getElementById("search");if(next)next.value=q;
-    render(false);filter();showMessage(message);
-  };
-  window.inalHandoff=function(message){waiting=true;showMessage(message);};
   document.addEventListener("click",function(ev){
     var b=ev.target.closest("button");if(!b)return;
     if(b.hasAttribute("data-tab")){tab=b.getAttribute("data-tab");detail="";render(true);return;}
@@ -73,7 +65,7 @@ function hubDocument(model) {
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main">'+hubMarkup(model)+'</main><div id="status" role="status" aria-live="polite" hidden></div><nav aria-label="主导航"><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')();</script></body></html>';
 }
 
-// INAL Nexus v0.2.0 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.2.1 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -224,6 +216,12 @@ async function manage(id) {
   const i = await a.presentSheet();
   if (i >= 0) await jobs[i]();
 }
+if (ctx.route === "diagnostic") {
+  const web = new WebView();
+  await web.loadHTML('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="background:#fff;color:#111;font-family:-apple-system,sans-serif;padding:120px 24px"><h1>INAL 渲染测试</h1><p>如果能看到这段文字，最简静态 HTML 已成功显示。</p><p>无外部资源、无 JavaScript 通信。</p></body></html>');
+  await web.present(true);
+  return;
+}
 if (ctx.route !== "hub") {
   const match = /^app\/([a-z0-9-]+)$/.exec(ctx.route);
   if (!match) throw new Error("暂不支持此入口：" + ctx.route);
@@ -275,26 +273,23 @@ async function execute(action){
 }
 async function graphicHub(){
   const web=new WebView();
-  await web.loadHTML(hubDocument(model()));
-  if(!await web.evaluateJavaScript("typeof window.inalNext === 'function' && typeof window.inalApply === 'function'"))throw new Error("Hub 初始化失败");
-  let closed=false;
-  const dismissed=web.present(true).then(()=>{closed=true;return {dismissed:true};});
-  while(!closed){
-    const response=await Promise.race([dismissed,web.evaluateJavaScript("window.inalNext(completion)",true)]);
-    if(closed||!response||response.dismissed)return null;
-    if(["open","recovery","native"].includes(response.op)){
-      // Scriptable has no documented WebView dismiss API. Hand off after the native close button.
-      if(response.op==="open")getInstalled(String(response.id||""));
-      const msg=response.op==="open"?"请点左上角原生关闭按钮，随后打开应用。":response.op==="recovery"?"请点左上角原生关闭按钮，随后进入 Origin。":"请点左上角原生关闭按钮，随后进入备用菜单。";
-      await web.evaluateJavaScript("window.inalHandoff("+JSON.stringify(msg)+")");
-      await dismissed;
-      return response;
+  let action=null;
+  web.shouldAllowRequest = req => {
+    const url=String(req.url||"");
+    if(url.startsWith("https://inal.invalid/")){
+      const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native)\/([a-z0-9_-]+)\?n=\d+$/.exec(url);
+      if(m&&!action){
+        const id=m[2]==="_"?"":m[2];
+        if((["refresh","recovery","native"].includes(m[1])&&!id)||(["install","uninstall","rollback","open"].includes(m[1])&&/^[a-z0-9-]+$/.test(id)))action={op:m[1],id};
+      }
+      return false;
     }
-    let message;
-    try{message=await execute(response);}catch(e){message="操作失败："+String(e);}
-    if(!closed)await web.evaluateJavaScript("window.inalApply("+JSON.stringify(hubMarkup(model()))+","+JSON.stringify(message)+")");
-  }
-  return null;
+    // Allow the host to load its initial HTML document regardless of its internal URL.
+    return true;
+  };
+  await web.loadHTML(hubDocument(model()));
+  await web.present(true);
+  return action;
 }
 async function nativeHub(){
 while (true) {
@@ -335,6 +330,9 @@ while(true){
   if(next.op==="open"){
     try{await launch(getInstalled(String(next.id)).current);}
     catch(e){await notify("应用启动失败",e);}
+  }else{
+    try{await notify("INAL Hub",await execute(next));}
+    catch(e){await notify("操作失败",e);}
   }
 }
 };
