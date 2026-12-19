@@ -1,0 +1,8 @@
+data/
+backups/
+logs/
+ledger*.json
+.env
+.env.*
+*.csv
+.DS_Store
