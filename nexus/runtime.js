@@ -253,10 +253,10 @@ async function graphicHub(){
           const appHTML=await run.inline(appContext,"show");
           if(typeof appHTML!=="string")throw Error("内嵌页面返回无效");
           current={run,appContext};
-          page.appHTML=appHTML;page.appName=a.name;page.entering=true;
+          page.appHTML=appHTML;page.appName=a.name;page.appVersion=a.version;page.entering=true;
         }
       }else if(action.op==="home"){
-        current=null;delete page.appHTML;delete page.appName;
+        current=null;delete page.appHTML;delete page.appName;delete page.appVersion;
       }else if(action.op==="app-action"){
         if(!current)throw Error("没有正在运行的应用");
         const appHTML=await current.run.inline(current.appContext,action.id);
