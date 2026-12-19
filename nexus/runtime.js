@@ -1,4 +1,4 @@
-// INAL Nexus v0.2.4 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.2.5 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
