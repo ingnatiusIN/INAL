@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "0.2.0",
-  "commit": "28791759577668c9c0ce63ee6e3d01907bf2a5a2",
+  "version": "0.2.1",
+  "commit": "4103615adca4b9a246eac8af06fa3561e1970aba",
   "entry": "nexus/main.js"
 }
