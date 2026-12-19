@@ -1,4 +1,4 @@
-// INAL Nexus v0.2.0 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.2.1 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -149,6 +149,12 @@ async function manage(id) {
   const i = await a.presentSheet();
   if (i >= 0) await jobs[i]();
 }
+if (ctx.route === "diagnostic") {
+  const web = new WebView();
+  await web.loadHTML('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="background:#fff;color:#111;font-family:-apple-system,sans-serif;padding:120px 24px"><h1>INAL 渲染测试</h1><p>如果能看到这段文字，最简静态 HTML 已成功显示。</p><p>无外部资源、无 JavaScript 通信。</p></body></html>');
+  await web.present(true);
+  return;
+}
 if (ctx.route !== "hub") {
   const match = /^app\/([a-z0-9-]+)$/.exec(ctx.route);
   if (!match) throw new Error("暂不支持此入口：" + ctx.route);
@@ -200,26 +206,23 @@ async function execute(action){
 }
 async function graphicHub(){
   const web=new WebView();
-  await web.loadHTML(hubDocument(model()));
-  if(!await web.evaluateJavaScript("typeof window.inalNext === 'function' && typeof window.inalApply === 'function'"))throw new Error("Hub 初始化失败");
-  let closed=false;
-  const dismissed=web.present(true).then(()=>{closed=true;return {dismissed:true};});
-  while(!closed){
-    const response=await Promise.race([dismissed,web.evaluateJavaScript("window.inalNext(completion)",true)]);
-    if(closed||!response||response.dismissed)return null;
-    if(["open","recovery","native"].includes(response.op)){
-      // Scriptable has no documented WebView dismiss API. Hand off after the native close button.
-      if(response.op==="open")getInstalled(String(response.id||""));
-      const msg=response.op==="open"?"请点左上角原生关闭按钮，随后打开应用。":response.op==="recovery"?"请点左上角原生关闭按钮，随后进入 Origin。":"请点左上角原生关闭按钮，随后进入备用菜单。";
-      await web.evaluateJavaScript("window.inalHandoff("+JSON.stringify(msg)+")");
-      await dismissed;
-      return response;
+  let action=null;
+  web.shouldAllowRequest = req => {
+    const url=String(req.url||"");
+    if(url.startsWith("https://inal.invalid/")){
+      const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native)\/([a-z0-9_-]+)\?n=\d+$/.exec(url);
+      if(m&&!action){
+        const id=m[2]==="_"?"":m[2];
+        if((["refresh","recovery","native"].includes(m[1])&&!id)||(["install","uninstall","rollback","open"].includes(m[1])&&/^[a-z0-9-]+$/.test(id)))action={op:m[1],id};
+      }
+      return false;
     }
-    let message;
-    try{message=await execute(response);}catch(e){message="操作失败："+String(e);}
-    if(!closed)await web.evaluateJavaScript("window.inalApply("+JSON.stringify(hubMarkup(model()))+","+JSON.stringify(message)+")");
-  }
-  return null;
+    // The document is bundled locally; no external network navigation is required.
+    return /^(about:blank|data:|file:)/.test(url);
+  };
+  await web.loadHTML(hubDocument(model()));
+  await web.present(true);
+  return action;
 }
 async function nativeHub(){
 while (true) {
@@ -260,6 +263,9 @@ while(true){
   if(next.op==="open"){
     try{await launch(getInstalled(String(next.id)).current);}
     catch(e){await notify("应用启动失败",e);}
+  }else{
+    try{await notify("INAL Hub",await execute(next));}
+    catch(e){await notify("操作失败",e);}
   }
 }
 };
