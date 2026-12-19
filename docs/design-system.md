@@ -35,3 +35,6 @@ Edge 替代 0.2.3 的手势阈值：左右边缘最大 48 CSS px（窄屏自适�
 
 ## Motion（Nexus 0.2.5，替代 Edge）
 用户反馈 Edge 箭头手感欠佳，继续使用 Scriptable，优先复用成熟开源手势逻辑。移植 Ionic Framework 的 swipe-back.ts、index.ts、recognizers.ts 中必要的距离、角度、速度平滑和完成判定逻辑，来源 https://github.com/ionic-team/ionic-framework/tree/main/core/src/utils/gesture ，MIT 版权和许可全文保留在 hub/view.js 的 ionicSwipeMotion 函数中，并随生成包及网页脚本发布。仅左边缘向右滑，50 CSS px 边缘、10 px 起始阈值、40° 方向判定，完成条件沿用 Ionic 速度/半屏距离算法；适配层使用单个现有页面 transform、按需 requestAnimationFrame 和 CSS 收尾，不缓存上一级、不引入框架。适配增加停顿速度归零、输入和独占手势排除及减少动态效果设置支持。由于不预渲染上一级，滑动露出区域为背景而非真实上一页；不是完整 Ionic 动画或 iOS 原生返回。模拟触摸与构建测试通过，真机体验待验证。后续优先复用成熟、许可兼容且轻量的开源实现，不无谓重复造轮子。
+
+## Motion 0.2.6
+滑动时露出真实的上一级根页面。详情页临时复制当前根页节点；内嵌应用仅携带所属根标签的 HTML 模板，手势捕获时渲染，取消时清除。完成时保持根页预览直到 WebView 完成本地 HTML 交接。返回命令不显示正在处理提示；其他需要等待的操作仍保留反馈。未改变 Ionic 判定逻辑，不增加第二个 WebView、截图缓存或第三方依赖。实际过渡仍可能受到 Scriptable 本地 loadHTML 刷新影响，需真机验证。
