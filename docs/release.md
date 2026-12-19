@@ -12,3 +12,6 @@
 
 ## 商店元数据校验
 每次新发布必须核实应用名称、图标、简介、版本、发布日期、更新日志、存储说明以及安装包大小（packageSizeBytes）。以固定 commit 的实际发布产物计算字节数，发布清单不得手填估算大小。多文件包按实际下载文件总字节数计算，归档按归档大小计算。先校验再发布；自动构建未上线前可通过脚本计算并复核。
+
+## Nexus 发布和文档交接
+Hub 源码为 hub/style.css、hub/view.js、nexus/runtime.js；使用 node scripts/build-hub.js 构建 nexus/main.js，并执行 node tests/hub-smoke.js。先提交生成文件，按固定 commit 重新读取验证，再更新 nexus/manifest.json；应用版本单独更新 registry.json。不要只改生成产物，也不要让发布清单指向未验证代码。保留上一可用版本及独立恢复入口。文档变更不递增运行版本、不修改发布清单。复用第三方代码需核实许可证、标注源码路径及版本/commit，保留所需声明。接手时阅读 docs/handoff.md，未经确认不实施新的 UI 方案。
