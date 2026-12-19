@@ -74,3 +74,6 @@ button[data-busy]{opacity:.65;pointer-events:none}
 @keyframes inal-pop{from{opacity:0;transform:scale(.96) translateY(8px)}to{opacity:1;transform:none}}
 .hero-mark{font-size:32px;right:24px}
 @media(prefers-reduced-motion:reduce){.modal:not([hidden]),.modal:not([hidden]) .dialog{animation:none}}
+
+/* Lumen 0.3.4: plain back chevron (no circle, avoids clashing with native round buttons). */
+.back-circle{background:none;border:0;width:auto;height:auto;font-size:26px;padding:4px 8px 4px 2px}
