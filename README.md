@@ -1,16 +1,23 @@
 # INAL
 
-个人本地优先应用中心，运行于 iOS Scriptable。
+运行于 iOS Scriptable 的个人本地优先应用中心，GitHub 分发程序，数据保存在本地。
 
-## 安装
-在 Scriptable 新建脚本 `INAL Hub`，复制根目录 `launcher.js`，在 App 内运行。首次联网获取 `registry.json`，安装测试工具后可以离线运行。
+## 安装与更新
+在 Scriptable 新建脚本（例如 `INAL Origin`），复制 [origin.js](origin.js) 并运行。首次联网安装 Nexus；以后从 Hub 设置的系统更新与恢复进入 Origin（按提示关闭 Hub），检查更新/重新下载、确认版本并启动。黑屏或无法进入 Hub 时，可用快捷指令 Run Script 运行实际 Origin 脚本，Text 参数填写 `recovery`；也可回滚上一版本。已安装的 Origin 无需每次重复制。launcher.js 是历史兼容入口，不是推荐安装方式。
 
-## 目录
-- `launcher.js`：启动器 v0.1.0，安装、更新、打开、回滚及卸载入口。
-- `registry.json`：应用目录，记录版本及固定 Git commit。
-- `apps/demo/main.js`：本地计数测试应用。
+## 当前发布
+截至 2026-12-20：Origin 0.1.0、Nexus 0.2.6、Demo 1.1.0。以 [系统清单](nexus/manifest.json) 和 [应用清单](registry.json) 为准。用户已确认新版回退可用；进入应用的加载提示与过渡体验仍待改善。
 
-## 本地数据
-Scriptable 本地 Documents/INAL-Hub 下分离 programs 和 data。卸载保留数据及程序缓存。当前仅支持单文件应用入口；不包含自动构建、签名验证和自动更新启动器。现有记账系统不受影响。
+## 开发入口
+- [开发交接（先读）](docs/handoff.md)：当前状态、确认需求、待讨论事项、已知问题。
+- [AGENTS.md](AGENTS.md)：所有开发者及 AI 助手规范。
+- [架构](docs/architecture.md) · [UI](docs/design-system.md) · [应用接入](docs/app-standard.md) · [数据](docs/data-standard.md) · [发布](docs/release.md)
+- origin.js：稳定引导与恢复。
+- hub/view.js、hub/style.css、nexus/runtime.js：源码；nexus/main.js：生成产物。
+- scripts/build-hub.js、tests/hub-smoke.js：构建与基础测试。
+- apps/demo/main.js：测试应用；registry.json：固定版本应用目录。
 
-仅从可信仓库安装代码。请勿提交真实账单、API 密钥或私人文件。固定 commit 不等同于代码签名。当前版本尚需 iPhone 真机验证。
+开发时遵循「轻」设计理念，优先复用成熟开源实现，保留许可声明。当前只讨论下一步 UI，不修改运行代码，进入动画不采用横向推入。
+
+## 数据与安全
+Scriptable 本地 Documents/INAL-Hub 下分离程序和数据，卸载保留数据。原有记账系统不受影响。不要上传私人账单、短信、密钥或备份；只安装可信代码，固定 commit 不等于代码签名。自动更新、完整 Action/Widget 服务、iCloud 备份与 AI 尚未实现。模拟测试与真机验收分开报告。
