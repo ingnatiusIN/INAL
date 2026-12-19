@@ -19,7 +19,17 @@ function hubMarkup(model) {
     '<section class="screen" data-screen="library" hidden><div class="eyebrow">INAL / LIBRARY</div><header><h1>我的应用</h1>'+cmd("刷新目录","refresh","","","pill outline")+'</header><div class="summary"><b>'+installed.length+'</b><span>已安装</span><b>'+updates.length+'</b><span>可切换版本</span></div>'+(updates.length?'<h2>可用版本</h2>'+updates.map(a=>'<article class="app-row"><button class="app-label" data-detail="'+e(a.id)+'">'+ico(a)+'<span class="app-text"><strong>'+e(a.name)+'</strong><small>v'+e(a.installedVersion)+' → v'+e(a.version)+'</small></span></button>'+cmd("更新","install",a.id,"切换至 "+a.version+"？")+'</article>').join(""):"")+'<h2>已安装应用</h2>'+list(installed)+'</section>'+
     '<section class="screen" data-screen="settings" hidden><div class="eyebrow">INAL / SYSTEM</div><header><h1>设置</h1></header><div class="card"><small>运行环境</small><h2>Nexus '+e(model.version)+'</h2><p class="muted">本地优先 · GitHub 分发</p></div><h2>系统管理</h2><div class="setting-list"><button data-command="refresh">刷新应用目录 <span>›</span></button><button data-command="recovery">系统更新与恢复 <span>›</span></button><button data-command="native">原生备用菜单 <span>›</span></button></div><h2>外观与数据</h2><div class="setting-list"><div>外观 <span>跟随系统</span></div><div>更新模式 <span>手动确认</span></div><div>存储 <span>本地</span></div></div><p class="muted note">应用管理在当前页面执行。Origin 核心更新仍通过独立恢复菜单。AI、备份与自动更新尚未开放。</p></section>'+details;
 }
-function hubClient() {
+
+// Both inward edge gestures navigate back. Pure classifier for smoke tests.
+function hubEdgeBack(start,end,width) {
+  if(!start||!end||!Number.isFinite(width)||width<100)return false;
+  var dx=end.x-start.x,dy=end.y-start.y,elapsed=end.t-start.t;
+  var edge=Math.min(36,width*0.10);
+  if(elapsed<0||elapsed>850||Math.abs(dx)<64||Math.abs(dy)>46||Math.abs(dx)<Math.abs(dy)*1.8)return false;
+  return (start.x>=0&&start.x<=edge&&dx>0)||(start.x>=width-edge&&start.x<=width&&dx<0);
+}
+
+function hubClient(edgeBack) {
   var tab="store",detail="",pending=null,waiting=false,ticket=0;
   var main=document.getElementById("main"), status=document.getElementById("status"), modal=document.getElementById("confirm");
   var embedded=main.hasAttribute("data-inline");
@@ -46,12 +56,55 @@ function hubClient() {
     showMessage(op==="recovery"||op==="native"?"请点左上角关闭按钮进入独立恢复或备用菜单。":"正在处理…");
     location.href="https://inal.invalid/command/"+encodeURIComponent(op)+"/"+encodeURIComponent(id||"_")+"?n="+(++ticket)+"&tab="+encodeURIComponent(tab);
   }
+  // Never intercept vertical scrolling, multi-touch, inputs or app-owned gestures.
+  var swipe=null, suppressClickUntil=0;
+  function canBack(){return !waiting&&modal.hidden&&(embedded||!!detail);}
+  function goBack(){
+    if(!canBack())return false;
+    if(embedded)send("home","");
+    else{detail="";render(true);}
+    return true;
+  }
+  function findTouch(list,id){
+    for(var i=0;i<list.length;i++)if(list[i].identifier===id)return list[i];
+    return null;
+  }
+  document.addEventListener("touchstart",function(ev){
+    swipe=null;
+    if(!canBack()||ev.touches.length!==1)return;
+    var target=ev.target;
+    if(target&&target.closest&&target.closest("input,textarea,select,button,a,[contenteditable],[data-no-edge-back]"))return;
+    var t=ev.touches[0],w=window.innerWidth||document.documentElement.clientWidth;
+    var edge=Math.min(36,w*0.10);
+    if(t.clientX>edge&&t.clientX<w-edge)return;
+    // A touch above the page content belongs to Scriptable's native controls.
+    if(t.clientY<main.getBoundingClientRect().top+Math.min(120,parseFloat(getComputedStyle(main).paddingTop)||0)-8)return;
+    swipe={id:t.identifier,x:t.clientX,y:t.clientY,t:Date.now(),w:w};
+  },{passive:true});
+  document.addEventListener("touchmove",function(ev){
+    if(!swipe)return;
+    if(ev.touches.length!==1){swipe=null;return;}
+    var t=findTouch(ev.touches,swipe.id);
+    if(!t){swipe=null;return;}
+    var dx=Math.abs(t.clientX-swipe.x),dy=Math.abs(t.clientY-swipe.y);
+    if(dy>46||(dy>22&&dy>dx*1.2))swipe=null;
+  },{passive:true});
+  document.addEventListener("touchcancel",function(){swipe=null;},{passive:true});
+  document.addEventListener("touchend",function(ev){
+    var start=swipe;swipe=null;
+    if(!start||ev.touches.length||!canBack())return;
+    var t=findTouch(ev.changedTouches,start.id);
+    if(t&&edgeBack(start,{x:t.clientX,y:t.clientY,t:Date.now()},start.w)&&goBack())suppressClickUntil=Date.now()+350;
+  },{passive:true});
+  document.addEventListener("click",function(ev){
+    if(Date.now()<suppressClickUntil){ev.preventDefault();ev.stopPropagation();}
+  },true);
   document.addEventListener("click",function(ev){
     var b=ev.target.closest("button");if(!b)return;
     if(b.hasAttribute("data-app-action")){send("app-action",b.getAttribute("data-app-action"));return;}
     if(b.hasAttribute("data-tab")){tab=b.getAttribute("data-tab");detail="";render(true);return;}
     if(b.hasAttribute("data-detail")){detail=b.getAttribute("data-detail");render(true);return;}
-    if(b.hasAttribute("data-back")){detail="";render(true);return;}
+    if(b.hasAttribute("data-back")){goBack();return;}
     if(b.id==="confirm-cancel"){modal.hidden=true;pending=null;return;}
     if(b.id==="confirm-ok"){modal.hidden=true;if(pending){var p=pending;pending=null;send(p.op,p.id);}return;}
     if(b.hasAttribute("data-command")&&!waiting){
@@ -69,5 +122,5 @@ function hubDocument(model, page) {
   const tab=["store","library","settings"].includes(page.tab)?page.tab:"store";
   const inline=typeof page.appHTML==="string";
   const body=inline?'<section class="screen"><button class="back" data-command="home">‹ 返回应用中心</button><h1 style="font-size:28px;margin:8px 0 24px">'+escape(page.appName)+'</h1>'+page.appHTML+'</section>':hubMarkup(model);
-  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline':'')+'>'+body+'</main><div id="status" role="status" aria-live="polite"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+'</div><nav aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')();</script></body></html>';
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline':'')+'>'+body+'</main><div id="status" role="status" aria-live="polite"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+'</div><nav aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')('+hubEdgeBack.toString()+');</script></body></html>';
 }
