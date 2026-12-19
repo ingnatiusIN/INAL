@@ -33,3 +33,6 @@ Origin v0.1.0 与 Nexus v0.2.0 已发布。Nexus v0.2.0 包含黑白极简 WebVi
 
 ## Hub 构建
 界面源文件 hub/view.js、hub/style.css 与运行逻辑 nexus/runtime.js 分离；node scripts/build-hub.js 生成 nexus/main.js，node tests/hub-smoke.js 进行基本检查。生成文件不得手动修改。固定版本 manifest 最后更新。当前未部署自动构建工作流。
+
+## v0.2.1 兼容性修复
+用户报告 v0.2.0 真机仅显示原生关闭/分享按钮、网页黑屏。原因尚待验证。v0.2.1 改为普通文档流布局，完全移除 WebView evaluateJavaScript 回调，使用 shouldAllowRequest 拦截内部命令；选定操作后需关闭网页，原生脚本执行并重新显示 Hub。增加 diagnostic 路由用于最简静态 HTML 渲染验证。语法及模拟导航拦截、卸载、数据保留、离线测试通过，真机待测。Origin 和账本不变。需注意原有 v0.2.0 可能成为回滚目标，如需 v0.1.0 可由固定旧发布重新部署。
