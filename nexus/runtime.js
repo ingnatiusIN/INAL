@@ -1,4 +1,4 @@
-// INAL Nexus v0.2.3 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.2.4 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -234,6 +234,7 @@ async function graphicHub(){
     if(!action||closed)return null;
     page.tab=action.tab;
     page.message="";
+    delete page.returning;
     try{
       if(action.op==="recovery"||action.op==="native"){
         await dismissed;
@@ -255,7 +256,7 @@ async function graphicHub(){
           page.appHTML=appHTML;page.appName=a.name;
         }
       }else if(action.op==="home"){
-        current=null;delete page.appHTML;delete page.appName;
+        current=null;delete page.appHTML;delete page.appName;page.returning=true;
       }else if(action.op==="app-action"){
         if(!current)throw Error("没有正在运行的应用");
         const appHTML=await current.run.inline(current.appContext,action.id);
