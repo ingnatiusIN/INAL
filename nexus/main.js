@@ -440,23 +440,6 @@ function getInstalled(id){
 async function execute(action){
   const id=String(action.id||"");
   if(action.op==="refresh"){registry=await refresh();return "应用目录已刷新";}
-  if(!/^[a-z0-9-]+$/.test(id))throw new Error("应用 ID 无效");
-  if(action.op==="install"){
-    const a=registry.apps.find(x=>x.id===id);
-    if(!a)throw new Error("目录中没有该应用");
-    await install(a,true);return a.name+" 已安装";
-  }
-  const item=getInstalled(id);
-  if(action.op==="uninstall"){
-    const next=Object.assign({},installed);delete next[id];
-    write(statePath,next);installed=next;return "已卸载，数据保留";
-  }
-  if(action.op==="rollback"){
-    if(!item.previous||!fm.fileExists(modulePath(item.previous)))throw new Error("没有可用的上一版本");
-    if(typeof importModule(modulePath(item.previous))!=="function")throw new Error("备用应用入口无效");
-    const next=Object.assign({},installed,{[id]:{current:item.previous,previous:item.current}});
-    write(statePath,next);installed=next;return "已回滚至 "+item.previous.version;
-  }
   if(action.op==="sysupdate"){
     const system=fm.joinPath(root,"system");
     const validNexus=a=>{if(!a||a.schema!==1||!/^\d+\.\d+\.\d+$/.test(a.version)||!/^[a-f0-9]{40}$/.test(a.commit)||a.entry!=="nexus/main.js")throw new Error("Nexus 版本清单无效");return a;};
@@ -478,6 +461,23 @@ async function execute(action){
       write(stateFile,next);
     }finally{if(fm.fileExists(stage))fm.remove(stage);}
     return "已更新至 Nexus "+m.version+"，关闭并重新打开 INAL 后生效。";
+  }
+  if(!/^[a-z0-9-]+$/.test(id))throw new Error("应用 ID 无效");
+  if(action.op==="install"){
+    const a=registry.apps.find(x=>x.id===id);
+    if(!a)throw new Error("目录中没有该应用");
+    await install(a,true);return a.name+" 已安装";
+  }
+  const item=getInstalled(id);
+  if(action.op==="uninstall"){
+    const next=Object.assign({},installed);delete next[id];
+    write(statePath,next);installed=next;return "已卸载，数据保留";
+  }
+  if(action.op==="rollback"){
+    if(!item.previous||!fm.fileExists(modulePath(item.previous)))throw new Error("没有可用的上一版本");
+    if(typeof importModule(modulePath(item.previous))!=="function")throw new Error("备用应用入口无效");
+    const next=Object.assign({},installed,{[id]:{current:item.previous,previous:item.current}});
+    write(statePath,next);installed=next;return "已回滚至 "+item.previous.version;
   }
   throw new Error("不支持此操作");
 }
