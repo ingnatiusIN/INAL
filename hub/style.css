@@ -14,3 +14,10 @@ html,body{overflow-x:hidden}
 #main[data-returning] .screen:not([hidden]){animation:inal-return-in 150ms ease-out both}
 @keyframes inal-return-in{from{opacity:.65}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#main[data-returning] .screen{animation:none}}
+
+/* App enter (Nexus 0.2.7 candidate): silent open + gentle scale/fade.
+   Timing/curve follow Ionic modal transitions; no new dependency. */
+#main[data-entering] .screen{animation:inal-enter 260ms cubic-bezier(.32,.72,0,1) both;transform-origin:50% 38%}
+@keyframes inal-enter{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+button[data-opening]{opacity:.55;transform:scale(.97);transition:opacity 120ms ease,transform 120ms ease}
+@media(prefers-reduced-motion:reduce){#main[data-entering] .screen{animation:none}button[data-opening]{transition:none;transform:none}}

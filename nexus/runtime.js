@@ -234,7 +234,7 @@ async function graphicHub(){
     if(!action||closed)return null;
     page.tab=action.tab;
     page.message="";
-    delete page.returning;
+    delete page.returning;delete page.entering;
     try{
       if(action.op==="recovery"||action.op==="native"){
         await dismissed;
@@ -253,7 +253,7 @@ async function graphicHub(){
           const appHTML=await run.inline(appContext,"show");
           if(typeof appHTML!=="string")throw Error("内嵌页面返回无效");
           current={run,appContext};
-          page.appHTML=appHTML;page.appName=a.name;
+          page.appHTML=appHTML;page.appName=a.name;page.entering=true;
         }
       }else if(action.op==="home"){
         current=null;delete page.appHTML;delete page.appName;
