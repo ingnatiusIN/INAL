@@ -217,8 +217,8 @@ async function graphicHub(){
       }
       return false;
     }
-    // The document is bundled locally; no external network navigation is required.
-    return /^(about:blank|data:|file:)/.test(url);
+    // Allow the host to load its initial HTML document regardless of its internal URL.
+    return true;
   };
   await web.loadHTML(hubDocument(model()));
   await web.present(true);
