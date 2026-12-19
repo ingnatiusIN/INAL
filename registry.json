@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "apps": [
+    {
+      "id": "demo",
+      "name": "INAL 测试工具",
+      "description": "验证本地数据与应用安装",
+      "version": "1.0.0",
+      "commit": "99e4ddc2d5895ac3f6c723421eb907f920f91251",
+      "entry": "apps/demo/main.js"
+    }
+  ]
+}
