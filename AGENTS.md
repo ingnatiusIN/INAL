@@ -1,5 +1,5 @@
 # INAL 开发规范（所有开发者及 AI 助手）
-本仓库是运行于 iOS Scriptable 的个人应用中心 INAL。开发前阅读 docs/architecture.md、docs/app-standard.md、docs/design-system.md、docs/data-standard.md 和 docs/release.md。
+本仓库是运行于 iOS Scriptable 的个人应用中心 INAL。接手先阅读 docs/handoff.md（当前基线与用户确认的下一步），再阅读 docs/architecture.md、docs/app-standard.md、docs/design-system.md、docs/data-standard.md 和 docs/release.md。
 - 仅分发自己的可信应用；GitHub 只存程序及非私人资源。不得提交真实账单、短信、密钥、备份或个人导出数据。
 - 应用安装后应可离线执行核心功能；联网及 AI 是可选能力。程序与数据分离，卸载默认保留数据。
 - Hub 类似 App Store；同时支持 Hub 启动和独立桌面快捷指令。支持手动确认与可选自动更新。
@@ -9,3 +9,7 @@
 - 优先小步修改、可回滚发布及真机验收。不能把浏览器测试通过描述为 iPhone 真机验证。
 - 架构规范属于目标设计，不代表全部已实现。不得在未经确认时迁移现有记账数据或破坏现有快捷指令。
 - 遵循「轻」设计理念：按需加载、减少交互步骤、避免非必要依赖和资源驻留；动画以简洁反馈为目的，不为动效添加重复页面缓存或持续后台循环。资源占用须以实际测量为依据。
+
+- 保留 Scriptable 宿主，不因单个 UI 功能迁移框架或运行环境。
+- 优先调研 GitHub 高 Star、成熟且维护良好的项目，核对实际源码、许可证、固定版本和依赖；尽量复用而非重复造轮子。Star 不代替兼容性验证。
+- 当前用户明确要求暂停代码修改；打开应用不采用横向推入，其他进入动画方案尚未确认。先讨论并获得用户同意后实施，不把历史助手建议当成用户批准。文档变更不发布运行版本。
