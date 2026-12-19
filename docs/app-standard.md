@@ -9,3 +9,7 @@ apps/<id>/，ID 为稳定小写字母、数字、连字符。简单应用可为 
 离线核心功能可用；网络失败明确提示；AI 为可选服务，不得阻塞数据写入。只操作自己的数据目录，旧系统数据迁移须明确授权。桌面组件与自动化避免弹窗及耗时网络操作。
 ## UI
 可自由选择设计风格，但必须符合 design-system.md 的主题、安全区、响应式与真机验收要求。
+
+## 商店详情元数据（新发布必填）
+在保持 schema 1 兼容的前提下，新增 icon、publishedAt（ISO 8601 日期或时间）、changelog（本版本更新说明）、packageSizeBytes（非负安全整数）、storageDescription（数据存储说明）；原有 name、description、version 继续必填。screenshots 可选，networkDescription 建议提供。
+packageSizeBytes 为该版本固定 commit 对应的全部实际下载安装程序文件及必需资源的 UTF-8/二进制字节数总和；若发布为归档，使用实际下载归档大小。当前单文件分发即 entry 文件字节数。不计用户数据、备份、缓存或不下载的源码。Hub 按 B、KB、MB 格式化（1024 进位），不将安装包大小称为实际磁盘占用。旧版 registry 缺失字段时显示未提供，不影响旧版应用启动。
