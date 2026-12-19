@@ -62,3 +62,15 @@ button[data-busy]{opacity:.65;pointer-events:none}
 .spin{display:inline-block;width:12px;height:12px;border:2px solid var(--muted);border-top-color:var(--ink);border-radius:50%;animation:inal-spin .7s linear infinite;vertical-align:-2px;margin-right:6px}
 @keyframes inal-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
+
+/* Lumen 0.3.3: device-calibrated top (Scriptable safe-area is inflated; fixed values),
+   full-screen modal backdrop, dialog transition, hero mark margin for iOS fonts. */
+:root{--top:102px}
+.brand{top:78px}
+.modal{inset:0}
+.modal:not([hidden]){animation:inal-fade .2s ease}
+.modal:not([hidden]) .dialog{animation:inal-pop .22s cubic-bezier(.32,.72,0,1)}
+@keyframes inal-fade{from{opacity:0}to{opacity:1}}
+@keyframes inal-pop{from{opacity:0;transform:scale(.96) translateY(8px)}to{opacity:1;transform:none}}
+.hero-mark{font-size:32px;right:24px}
+@media(prefers-reduced-motion:reduce){.modal:not([hidden]),.modal:not([hidden]) .dialog{animation:none}}
