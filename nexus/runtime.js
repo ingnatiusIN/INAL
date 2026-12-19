@@ -202,6 +202,28 @@ async function execute(action){
     const next=Object.assign({},installed,{[id]:{current:item.previous,previous:item.current}});
     write(statePath,next);installed=next;return "已回滚至 "+item.previous.version;
   }
+  if(action.op==="sysupdate"){
+    const system=fm.joinPath(root,"system");
+    const validNexus=a=>{if(!a||a.schema!==1||!/^\d+\.\d+\.\d+$/.test(a.version)||!/^[a-f0-9]{40}$/.test(a.commit)||a.entry!=="nexus/main.js")throw new Error("Nexus 版本清单无效");return a;};
+    const m=validNexus(JSON.parse(await fetchText(BASE+"main/nexus/manifest.json?t="+Date.now())));
+    if(m.version===ctx.version)return "已是最新版本 Nexus "+ctx.version;
+    const source=await fetchText(BASE+m.commit+"/"+m.entry);
+    const stage=fm.joinPath(system,"stage-"+m.commit+"-"+Date.now()+".js");
+    fm.writeString(stage,source);
+    try{
+      if(typeof importModule(stage)!=="function")throw new Error("Nexus 入口无效");
+      const path=fm.joinPath(system,"nexus-"+m.commit+".js");
+      if(fm.fileExists(path)){if(fm.readString(path)!==source)fm.writeString(path,source);}
+      else fm.copy(stage,path);
+      if(fm.readString(path)!==source)throw new Error("本地写入校验失败");
+      const stateFile=fm.joinPath(system,"nexus-state.json");
+      let state=null;
+      try{state=JSON.parse(fm.readString(stateFile));validNexus(state.current);}catch(e){state=null;}
+      const next={current:m,previous:state&&state.current.commit!==m.commit?state.current:(state?state.previous:null)};
+      write(stateFile,next);
+    }finally{if(fm.fileExists(stage))fm.remove(stage);}
+    return "已更新至 Nexus "+m.version+"，关闭并重新打开 INAL 后生效。";
+  }
   throw new Error("不支持此操作");
 }
 async function graphicHub(){
@@ -215,10 +237,10 @@ async function graphicHub(){
   web.shouldAllowRequest = req => {
     const url=String(req.url||"");
     if(!url.startsWith("https://inal.invalid/"))return true;
-    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)$/.exec(url);
+    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action|sysupdate)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)$/.exec(url);
     if(m&&!closed&&!busy){
       const id=m[2]==="_"?"":m[2],op=m[1];
-      const noId=["refresh","recovery","native","home"].includes(op);
+      const noId=["refresh","recovery","native","home","sysupdate"].includes(op);
       if((noId&&!id)||(!noId&&/^[a-z0-9-]+$/.test(id))){
         busy=true;
         const command={op,id,tab:m[3]};

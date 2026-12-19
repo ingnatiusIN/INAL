@@ -19,7 +19,7 @@ function hubMarkup(model, onlyTab) {
   const details=onlyTab?'':apps.map(a=>'<section class="screen detail" data-detail-screen="'+e(a.id)+'" hidden><button class="back" data-back>‹ 返回</button><div class="detail-head">'+ico(a)+'<div><h1>'+e(a.name)+'</h1><p class="muted">'+e(a.description||"未提供简介")+'</p><div class="actions">'+primary(a)+(a.update?cmd("更新","install",a.id,"切换至 "+a.version+"？"):"")+'</div></div></div><div class="metrics"><div><small>发布版本</small><b>'+e(a.version)+'</b></div><div><small>安装包大小</small><b>'+e(fmt(a.packageSizeBytes))+'</b></div><div><small>发布日期</small><b class="date">'+e(date(a.publishedAt))+'</b></div></div><h2>关于此应用</h2><p class="copy">'+e(a.description||"未提供")+'</p><h2>数据与网络</h2><div class="card"><small>数据存储</small><p>'+e(a.storageDescription||"未提供")+'</p><small>网络需求</small><p>'+e(a.networkDescription||"未提供")+'</p></div><h2>版本动态</h2><div class="card"><strong>版本 '+e(a.version)+'</strong><p class="muted">'+e(date(a.publishedAt))+'</p><p class="copy">'+e(a.changelog||"未提供更新日志")+'</p></div>'+(a.installed?'<h2>应用管理</h2><div class="card"><p>已安装 v'+e(a.installedVersion)+'</p><div class="actions">'+(a.previousVersion?cmd("回滚至 "+a.previousVersion,"rollback",a.id,"切换到上一版本？数据不会回滚。"):"")+cmd("卸载","uninstall",a.id,"卸载应用并保留所有数据？","pill outline")+'</div></div>':'')+'</section>').join("");
   const roots=['<section class="screen" data-screen="store"><header><h1>探索</h1>'+cmd("刷新目录","refresh","","","pill outline")+'</header><div class="hero"><div class="eyebrow">INAL 0.3 · LUMEN</div><h2>光，落在每一处。</h2><p>全新视觉 · 深浅自如</p><div class="hero-mark">Lumen.</div></div><label class="search"><span>⌕</span><input id="search" type="search" placeholder="搜索应用" aria-label="搜索应用"></label><h2>全部应用 <small>'+apps.length+'</small></h2><div id="store-list">'+list(apps)+'</div><div id="no-results" class="empty" hidden>没有匹配的应用</div></section>',
     '<section class="screen" data-screen="library" hidden><header><h1>我的应用</h1>'+cmd("刷新目录","refresh","","","pill outline")+'</header><div class="summary"><b>'+installed.length+'</b><span>已安装</span><b>'+updates.length+'</b><span>可切换版本</span></div>'+(updates.length?'<h2>可用版本</h2>'+updates.map(a=>'<article class="app-row"><button class="app-label" data-detail="'+e(a.id)+'">'+ico(a)+'<span class="app-text"><strong>'+e(a.name)+'</strong><small>v'+e(a.installedVersion)+' → v'+e(a.version)+'</small></span></button>'+cmd("更新","install",a.id,"切换至 "+a.version+"？")+'</article>').join(""):"")+'<h2>已安装应用</h2>'+(installed.length?'<div class="grid">'+installed.map(a=>'<button class="cell" data-detail="'+e(a.id)+'">'+(a.update?'<span class="dot"></span>':'')+ico(a)+'<span class="cell-name">'+e(a.name)+'</span></button>').join("")+'</div>':'<div class="empty"><div class="empty-mark">▦</div><h3>还没有安装应用</h3><p>去商店看看，安装后会出现在这里，数据保存在设备本地。</p><button class="pill" data-tab="store">去商店看看</button></div>')+'</section>',
-    '<section class="screen" data-screen="settings" hidden><header><h1>设置</h1></header><div class="card"><small>运行环境</small><h2>Nexus '+e(model.version)+'</h2><p class="muted">本地优先 · GitHub 分发</p></div><h2>系统管理</h2><div class="setting-list"><button data-command="refresh">刷新应用目录 <span>›</span></button><button data-command="recovery">系统更新与恢复 <span>›</span></button><button data-command="native">原生备用菜单 <span>›</span></button></div><h2>外观与数据</h2><div class="setting-list"><div>外观 <span>跟随系统</span></div><div>更新模式 <span>手动确认</span></div><div>存储 <span>本地</span></div></div><p class="muted note">应用管理在当前页面执行。Origin 核心更新仍通过独立恢复菜单。AI、备份与自动更新尚未开放。</p></section>'];
+    '<section class="screen" data-screen="settings" hidden><header><h1>设置</h1></header><div class="card"><small>运行环境</small><h2>Nexus '+e(model.version)+'</h2><p class="muted">本地优先 · GitHub 分发</p></div><h2>系统管理</h2><div class="setting-list"><button data-command="sysupdate" data-confirm="检查并安装 Nexus 系统更新？更新后需重新打开 INAL 生效，旧版本会保留以便回滚。">检查系统更新 <span>›</span></button><button data-command="refresh">刷新应用目录 <span>›</span></button><button data-command="recovery">系统更新与恢复 <span>›</span></button><button data-command="native">原生备用菜单 <span>›</span></button></div><h2>外观与数据</h2><div class="setting-list"><div>外观 <span>跟随系统</span></div><div>更新模式 <span>手动确认</span></div><div>存储 <span>本地</span></div></div><p class="muted note">应用管理在当前页面执行。Origin 核心更新仍通过独立恢复菜单。AI、备份与自动更新尚未开放。</p></section>'];
   return onlyTab?roots[["store","library","settings"].indexOf(onlyTab)]||roots[0]:roots.join("")+details;
 }
 
@@ -457,6 +457,28 @@ async function execute(action){
     const next=Object.assign({},installed,{[id]:{current:item.previous,previous:item.current}});
     write(statePath,next);installed=next;return "已回滚至 "+item.previous.version;
   }
+  if(action.op==="sysupdate"){
+    const system=fm.joinPath(root,"system");
+    const validNexus=a=>{if(!a||a.schema!==1||!/^\d+\.\d+\.\d+$/.test(a.version)||!/^[a-f0-9]{40}$/.test(a.commit)||a.entry!=="nexus/main.js")throw new Error("Nexus 版本清单无效");return a;};
+    const m=validNexus(JSON.parse(await fetchText(BASE+"main/nexus/manifest.json?t="+Date.now())));
+    if(m.version===ctx.version)return "已是最新版本 Nexus "+ctx.version;
+    const source=await fetchText(BASE+m.commit+"/"+m.entry);
+    const stage=fm.joinPath(system,"stage-"+m.commit+"-"+Date.now()+".js");
+    fm.writeString(stage,source);
+    try{
+      if(typeof importModule(stage)!=="function")throw new Error("Nexus 入口无效");
+      const path=fm.joinPath(system,"nexus-"+m.commit+".js");
+      if(fm.fileExists(path)){if(fm.readString(path)!==source)fm.writeString(path,source);}
+      else fm.copy(stage,path);
+      if(fm.readString(path)!==source)throw new Error("本地写入校验失败");
+      const stateFile=fm.joinPath(system,"nexus-state.json");
+      let state=null;
+      try{state=JSON.parse(fm.readString(stateFile));validNexus(state.current);}catch(e){state=null;}
+      const next={current:m,previous:state&&state.current.commit!==m.commit?state.current:(state?state.previous:null)};
+      write(stateFile,next);
+    }finally{if(fm.fileExists(stage))fm.remove(stage);}
+    return "已更新至 Nexus "+m.version+"，关闭并重新打开 INAL 后生效。";
+  }
   throw new Error("不支持此操作");
 }
 async function graphicHub(){
@@ -470,10 +492,10 @@ async function graphicHub(){
   web.shouldAllowRequest = req => {
     const url=String(req.url||"");
     if(!url.startsWith("https://inal.invalid/"))return true;
-    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)$/.exec(url);
+    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action|sysupdate)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)$/.exec(url);
     if(m&&!closed&&!busy){
       const id=m[2]==="_"?"":m[2],op=m[1];
-      const noId=["refresh","recovery","native","home"].includes(op);
+      const noId=["refresh","recovery","native","home","sysupdate"].includes(op);
       if((noId&&!id)||(!noId&&/^[a-z0-9-]+$/.test(id))){
         busy=true;
         const command={op,id,tab:m[3]};
