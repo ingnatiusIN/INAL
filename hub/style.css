@@ -48,3 +48,8 @@ button:active{opacity:.65}
 .titlebar small{margin-left:auto;color:var(--muted);font-size:12px}
 .back-circle{width:36px;height:36px;border-radius:50%;background:var(--surface);border:1px solid var(--line);color:var(--ink);font-size:19px;display:grid;place-items:center;flex-shrink:0}
 @media(prefers-color-scheme:light){.hero{border-color:#191919}}
+
+/* Lumen 0.3.1 top calibration from device screenshot. */
+:root{--top:max(84px,calc(env(safe-area-inset-top,0px) + 40px))}
+.brand{z-index:3;color:var(--ink)}
+.hero-mark{right:20px;font-size:38px}
