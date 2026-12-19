@@ -13,7 +13,7 @@ assert.equal(typeof mod.exports,"function");
 const registry=JSON.parse(read("registry.json"));
 const demo=registry.apps.find(a=>a.id==="demo");
 assert.equal(demo.packageSizeBytes,Buffer.byteLength(read(demo.entry)));
-const model={version:"0.2.5",apps:[{...demo,installed:true,installedVersion:demo.version,previousVersion:"",update:false}]};
+const model={version:"0.2.6",apps:[{...demo,installed:true,installedVersion:demo.version,previousVersion:"",update:false}]};
 const html=hubDocument(model);
 for(const token of ["探索","我的应用","安装包大小",(demo.packageSizeBytes<1024?demo.packageSizeBytes+" B":demo.packageSizeBytes<1048576?(demo.packageSizeBytes/1024).toFixed(1)+" KB":(demo.packageSizeBytes/1048576).toFixed(1)+" MB"),demo.publishedAt,"数据存储","prefers-color-scheme:dark","safe-area-inset-top","120px"]) assert.ok(html.includes(token),token);
 assert.ok(!html.includes("<script src="));
@@ -35,10 +35,12 @@ assert.ok(!motion.end({deltaX:300,velocityX:-.1},420).shouldComplete);
 assert.equal(motion.end({deltaX:60,velocityX:.5},420).duration,540);
 function simulate({inline=true,detail=false,side="left",blocked=false,vertical=false,cancelled=false,multi=false,slow=false,short=false,paused=false}={}){
   const handlers={},attrs={},frames=new Map();let frameId=0;
-  const screens=["store","library","demo"].map((n,i)=>({hidden:false,getAttribute:k=>k===(i===2?"data-detail-screen":"data-screen")?n:null}));
+  const screens=["store","library","demo"].map((n,i)=>({hidden:false,getAttribute:k=>k===(i===2?"data-detail-screen":"data-screen")?n:null,cloneNode:()=>({hidden:true})}));
   const main={style:{},hasAttribute:k=>inline&&k==="data-inline",getAttribute:k=>k==="data-initial-tab"?"library":null,querySelectorAll:()=>screens,getBoundingClientRect:()=>({top:0}),setAttribute:(k,v)=>{attrs[k]=v;},removeAttribute:k=>{delete attrs[k];}};
-  const status={hidden:true},modal={hidden:true};
-  const document={documentElement:{clientWidth:420},getElementById:id=>({main,status,confirm:modal})[id],querySelectorAll:()=>[],addEventListener:(k,fn)=>{(handlers[k]||(handlers[k]=[])).push(fn);}};
+  const status={hidden:true},modal={hidden:true},nav={hidden:inline};
+  const preview={hidden:true,firstElementChild:null,appendChild(n){this.firstElementChild=n;},set innerHTML(s){this.firstElementChild=s?{hidden:true}:null;}};
+  const template={innerHTML:"<section>Previous tab</section>"};
+  const document={documentElement:{clientWidth:420},getElementById:id=>({main,status,confirm:modal,"return-preview":preview,"return-template":template,"hub-nav":nav})[id],querySelectorAll:()=>[],addEventListener:(k,fn)=>{(handlers[k]||(handlers[k]=[])).push(fn);}};
   const timers=[];
   const window={innerWidth:420,scrollTo:()=>{},addEventListener:()=>{},requestAnimationFrame:fn=>{frames.set(++frameId,fn);return frameId;},cancelAnimationFrame:id=>frames.delete(id),setTimeout:fn=>timers.push(fn)};
   const location={href:""};
@@ -53,18 +55,22 @@ function simulate({inline=true,detail=false,side="left",blocked=false,vertical=f
   move(12,120,vertical?280:250);
   const dx=short?15:slow?70:100;
   move(dx,slow?500:150,vertical?340:250);
-  const painted=main.style.transform;
+  const painted=main.style.transform,previewDuring=!preview.hidden;
   if(cancelled)emit("touchcancel",{});
   else emit("touchend",{timeStamp:paused?400:slow?900:160,touches:[],changedTouches:[touch(x+dir*dx,vertical?340:250)]});
   timers.forEach(fn=>fn());
-  return {href:location.href,painted,prevented,cleared:!main.style.transform,detailHidden:screens[2].hidden};
+  return {href:location.href,painted,prevented,cleared:!main.style.transform,detailHidden:screens[2].hidden,previewDuring,previewAfter:!preview.hidden,statusHidden:status.hidden,handoff:"data-handoff" in attrs};
 }
 const fast=simulate();
-assert.ok(fast.href.includes("/command/home/")&&fast.painted.includes("88px")&&fast.prevented&&fast.cleared);
-assert.ok(simulate({inline:false,detail:true}).detailHidden);
+assert.ok(fast.href.includes("/command/home/")&&fast.painted.includes("88px")&&fast.prevented&&fast.cleared&&fast.previewDuring&&fast.previewAfter&&fast.statusHidden&&fast.handoff);
+const detailBack=simulate({inline:false,detail:true});assert.ok(detailBack.detailHidden&&detailBack.previewDuring&&!detailBack.previewAfter);
 for(const o of [{side:"right"},{blocked:true},{vertical:true},{cancelled:true},{multi:true},{inline:false},{slow:true},{paused:true}]){
-  const result=simulate(o);assert.equal(result.href,"");assert.ok(result.cleared);
+  const result=simulate(o);assert.equal(result.href,"");assert.ok(result.cleared&&!result.previewAfter);
 }
 assert.ok(!html.includes('id="edge-feedback"'));
+const embeddedHTML=hubDocument(model,{tab:"library",appName:"Demo",appHTML:"<p>Counter</p>"});
+const previewHTML=embeddedHTML.match(/<template id="return-template">([\s\S]*?)<\/template>/)[1];
+assert.ok(previewHTML.includes("我的应用")&&!previewHTML.includes("探索")&&!previewHTML.includes("系统管理")&&!previewHTML.includes("data-detail-screen"));
+assert.ok(!html.includes('id="return-template"'));
 assert.ok(html.includes("Copyright (c) 2015-present Drifty Co."));
 console.log("Ionic-derived swipe motion and Hub smoke checks passed; device verification still required.");
