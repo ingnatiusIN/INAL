@@ -21,19 +21,67 @@ function hubMarkup(model) {
 }
 
 // Both inward edge gestures navigate back. Pure classifier for smoke tests.
-function hubEdgeBack(start,end,width) {
-  if(!start||!end||!Number.isFinite(width)||width<100)return false;
-  var dx=end.x-start.x,dy=end.y-start.y;
-  var edge=Math.min(48,width*0.18);
-  if(Math.abs(dx)<45||Math.abs(dy)>48||Math.abs(dx)<Math.abs(dy)*1.35)return false;
-  return (start.x>=0&&start.x<=edge&&dx>0)||(start.x>=width-edge&&start.x<=width&&dx<0);
+function ionicSwipeMotion() {
+  /*
+   * Adapted from Ionic Framework core/src/utils/gesture/{swipe-back,index,recognizers}.ts
+   * https://github.com/ionic-team/ionic-framework (MIT)
+   * Copyright (c) 2015-present Drifty Co.
+   *
+   * Permission is hereby granted, free of charge, to any person obtaining a copy
+   * of this software and associated documentation files (the "Software"), to deal
+   * in the Software without restriction, including without limitation the rights
+   * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   * copies of the Software, and to permit persons to whom the Software is
+   * furnished to do so, subject to the following conditions:
+   * The above copyright notice and this permission notice shall be included in
+   * all copies or substantial portions of the Software.
+   * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+   * THE SOFTWARE.
+   */
+  const clamp=(min,n,max)=>Math.max(min,Math.min(n,max));
+  const maxCosine=Math.cos(40*Math.PI/180);
+  function direction(dx,dy){
+    const distance=dx*dx+dy*dy;
+    if(distance<100)return 0; // Ionic pan threshold 10 px
+    return dx/Math.sqrt(distance)>maxCosine?1:-1;
+  }
+  function update(detail,x,y,time){
+    const timeDelta=time-detail.currentTime;
+    if(timeDelta>0&&timeDelta<100){
+      const velocityX=(x-detail.currentX)/timeDelta;
+      detail.velocityX=velocityX*0.7+detail.velocityX*0.3;
+    }
+    detail.currentX=x;detail.currentY=y;detail.currentTime=time;
+    detail.deltaX=x-detail.startX;
+  }
+  function end(detail,width){
+    const delta=detail.deltaX;
+    const stepValue=delta/width;
+    const velocity=detail.velocityX;
+    const z=width/2.0;
+    const shouldComplete=velocity>=0&&(velocity>0.2||delta>z);
+    const missing=shouldComplete?1-stepValue:stepValue;
+    const missingDistance=missing*width;
+    let realDur=0;
+    if(missingDistance>5){
+      const dur=missingDistance/Math.abs(velocity);
+      realDur=Math.min(dur,540);
+    }
+    return {shouldComplete,step:stepValue<=0?0.01:clamp(0,stepValue,0.9999),duration:realDur};
+  }
+  return {direction,update,end,clamp};
 }
 
-function hubClient(edgeBack) {
+function hubClient(motion) {
   var tab="store",detail="",pending=null,waiting=false,ticket=0;
   var main=document.getElementById("main"), status=document.getElementById("status"), modal=document.getElementById("confirm");
   var embedded=main.hasAttribute("data-inline");
-  var indicator=document.getElementById("edge-feedback");
+
   tab=main.getAttribute("data-initial-tab")||"store";
   function showMessage(message){status.textContent=message||"";status.hidden=!message;}
   function render(reset){
@@ -58,9 +106,9 @@ function hubClient(edgeBack) {
     showMessage(op==="recovery"||op==="native"?"请点左上角关闭按钮进入独立恢复或备用菜单。":"正在处理…");
     location.href="https://inal.invalid/command/"+encodeURIComponent(op)+"/"+encodeURIComponent(id||"_")+"?n="+(++ticket)+"&tab="+encodeURIComponent(tab);
   }
-  // Edge feedback: one small element, no cached page or animation loop.
-  var swipe=null,suppressClickUntil=0;
-  function canBack(){return !waiting&&modal.hidden&&(embedded||!!detail);}
+  // INAL adapter: touch events + one existing page; no snapshots or router dependency.
+  var swipe=null,settling=false,suppressClickUntil=0,frame=0;
+  function canBack(){return !waiting&&!settling&&modal.hidden&&(embedded||!!detail);}
   function goBack(){
     if(!canBack())return false;
     if(embedded)send("home","");
@@ -71,60 +119,78 @@ function hubClient(edgeBack) {
     for(var i=0;i<list.length;i++)if(list[i].identifier===id)return list[i];
     return null;
   }
-  function hideFeedback(){
-    indicator.removeAttribute("data-active");
-    indicator.removeAttribute("data-ready");
-    indicator.style.transform="";
+  function paint(x){main.style.transform="translate3d("+x+"px,0,0)";}
+  function clearMotion(){
+    if(frame){window.cancelAnimationFrame(frame);frame=0;}
+    main.style.transition="";main.style.transform="";
+    main.removeAttribute("data-swiping");
+  }
+  function settle(complete,duration,width){
+    settling=true;suppressClickUntil=Date.now()+Math.max(350,duration+80);
+    if(frame){window.cancelAnimationFrame(frame);frame=0;}
+    var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(reduced)duration=0;
+    main.style.transition="transform "+duration+"ms cubic-bezier(.32,.72,0,1)";
+    paint(complete?width:0);
+    var done=function(){
+      clearMotion();settling=false;
+      if(complete)goBack();
+    };
+    if(duration)window.setTimeout(done,duration+20);else done();
   }
   function cancelSwipe(){
-    if(swipe&&swipe.locked)suppressClickUntil=Date.now()+350;
-    swipe=null;hideFeedback();
-  }
-  function distance(start,t){return (t.clientX-start.x)*(start.side==="left"?1:-1);}
-  function paint(start,dx){
-    var travel=Math.min(44,Math.max(0,dx)*0.75+10);
-    indicator.setAttribute("data-active","");
-    if(dx>=45)indicator.setAttribute("data-ready","");else indicator.removeAttribute("data-ready");
-    indicator.style.transform="translate3d("+(start.side==="left"?travel:-travel)+"px,-50%,0)";
+    var old=swipe;swipe=null;
+    if(old&&old.captured)settle(false,180,old.w);
   }
   document.addEventListener("touchstart",function(ev){
-    cancelSwipe();
+    if(swipe){cancelSwipe();return;}
     if(!canBack()||ev.touches.length!==1)return;
     var target=ev.target;
     if(target&&target.closest&&target.closest("input,textarea,select,[contenteditable],[data-no-edge-back]"))return;
     var t=ev.touches[0],w=window.innerWidth||document.documentElement.clientWidth;
-    var edge=Math.min(48,w*0.18);
-    if(t.clientX<0||t.clientX>w||(t.clientX>edge&&t.clientX<w-edge))return;
+    if(t.clientX<0||t.clientX>50)return;
     var contentTop=main.getBoundingClientRect().top+(parseFloat(getComputedStyle(main).paddingTop)||0);
     if(t.clientY<Math.max(0,contentTop-8))return;
-    swipe={id:t.identifier,x:t.clientX,y:t.clientY,w:w,side:t.clientX<=edge?"left":"right",locked:false};
-    indicator.setAttribute("data-side",swipe.side);
-    indicator.style.top=Math.max(34,Math.min((window.innerHeight||900)-34,t.clientY))+"px";
+    swipe={id:t.identifier,w:w,startX:t.clientX,startY:t.clientY,currentX:t.clientX,currentY:t.clientY,currentTime:ev.timeStamp||Date.now(),velocityX:0,deltaX:0,captured:false};
   },{passive:true});
   document.addEventListener("touchmove",function(ev){
     if(!swipe)return;
     if(!canBack()||ev.touches.length!==1){cancelSwipe();return;}
     var t=findTouch(ev.touches,swipe.id);
     if(!t){cancelSwipe();return;}
-    var dx=distance(swipe,t),dy=Math.abs(t.clientY-swipe.y);
-    if(dy>48||(!swipe.locked&&dy>18&&dy>Math.max(0,dx)*1.2)||(!swipe.locked&&dx< -10)){cancelSwipe();return;}
-    if(!swipe.locked&&dx>=8&&dx>dy*1.25)swipe.locked=true;
-    if(swipe.locked){
-      if(ev.cancelable)ev.preventDefault();
-      paint(swipe,dx);
+    motion.update(swipe,t.clientX,t.clientY,ev.timeStamp||Date.now());
+    if(!swipe.captured){
+      var dir=motion.direction(swipe.deltaX,t.clientY-swipe.startY);
+      if(!dir)return;
+      if(dir<0||!ev.cancelable){cancelSwipe();return;}
+      swipe.captured=true;
+      // Same threshold reset as Ionic: avoid a jump at capture.
+      swipe.startX=t.clientX;swipe.startY=t.clientY;swipe.deltaX=0;
+      main.removeAttribute("data-returning");
+      main.setAttribute("data-swiping","");
+      main.style.transition="none";
     }
+    if(ev.cancelable)ev.preventDefault();
+    if(!frame)frame=window.requestAnimationFrame(function(){
+      frame=0;
+      if(swipe&&swipe.captured)paint(motion.clamp(0,swipe.deltaX,swipe.w));
+    });
   },{passive:false});
   document.addEventListener("touchcancel",cancelSwipe,{passive:true});
   document.addEventListener("touchend",function(ev){
-    var start=swipe;swipe=null;hideFeedback();
-    if(!start)return;
-    if(start.locked)suppressClickUntil=Date.now()+350;
-    if(ev.touches.length||!canBack())return;
-    var t=findTouch(ev.changedTouches,start.id);
-    if(t&&edgeBack(start,{x:t.clientX,y:t.clientY},start.w)&&goBack())suppressClickUntil=Date.now()+350;
+    var old=swipe;swipe=null;
+    if(!old||!old.captured)return;
+    var t=findTouch(ev.changedTouches,old.id);
+    if(!t||ev.touches.length||!canBack()){settle(false,180,old.w);return;}
+    var time=ev.timeStamp||Date.now();
+    // A paused finger is not a fling. Otherwise retain Ionic velocity smoothing.
+    if(time-old.currentTime>=100)old.velocityX=0;
+    motion.update(old,t.clientX,t.clientY,time);
+    var result=motion.end(old,old.w);
+    settle(result.shouldComplete,result.duration,old.w);
   },{passive:true});
   document.addEventListener("click",function(ev){
-    if(Date.now()<suppressClickUntil){ev.preventDefault();ev.stopImmediatePropagation();}
+    if(settling||Date.now()<suppressClickUntil){ev.preventDefault();ev.stopImmediatePropagation();}
   },true);
   document.addEventListener("click",function(ev){
     var b=ev.target.closest("button");if(!b)return;
@@ -149,5 +215,5 @@ function hubDocument(model, page) {
   const tab=["store","library","settings"].includes(page.tab)?page.tab:"store";
   const inline=typeof page.appHTML==="string";
   const body=inline?'<section class="screen"><button class="back" data-command="home">‹ 返回应用中心</button><h1 style="font-size:28px;margin:8px 0 24px">'+escape(page.appName)+'</h1>'+page.appHTML+'</section>':hubMarkup(model);
-  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline data-can-back':'')+(page.returning?' data-returning':'')+'>'+body+'</main><div id="edge-feedback" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg></div><div id="status" role="status" aria-live="polite"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+'</div><nav aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')('+hubEdgeBack.toString()+');</script></body></html>';
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline data-can-back':'')+(page.returning?' data-returning':'')+'>'+body+'</main><div id="status" role="status" aria-live="polite"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+'</div><nav aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')(('+ionicSwipeMotion.toString()+')());</script></body></html>';
 }
