@@ -1,4 +1,4 @@
-// INAL Nexus v0.2.1 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.2.2 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -206,23 +206,72 @@ async function execute(action){
 }
 async function graphicHub(){
   const web=new WebView();
-  let action=null;
+  let closed=false,busy=false,queued=null,wake=null;
+  let page={tab:"store"},current=null;
+  function nextCommand(){
+    if(queued){const q=queued;queued=null;return Promise.resolve(q);}
+    return new Promise(resolve=>{wake=resolve;});
+  }
   web.shouldAllowRequest = req => {
     const url=String(req.url||"");
-    if(url.startsWith("https://inal.invalid/")){
-      const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native)\/([a-z0-9_-]+)\?n=\d+$/.exec(url);
-      if(m&&!action){
-        const id=m[2]==="_"?"":m[2];
-        if((["refresh","recovery","native"].includes(m[1])&&!id)||(["install","uninstall","rollback","open"].includes(m[1])&&/^[a-z0-9-]+$/.test(id)))action={op:m[1],id};
+    if(!url.startsWith("https://inal.invalid/"))return true;
+    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)$/.exec(url);
+    if(m&&!closed&&!busy){
+      const id=m[2]==="_"?"":m[2],op=m[1];
+      const noId=["refresh","recovery","native","home"].includes(op);
+      if((noId&&!id)||(!noId&&/^[a-z0-9-]+$/.test(id))){
+        busy=true;
+        const command={op,id,tab:m[3]};
+        if(wake){const deliver=wake;wake=null;deliver(command);}else queued=command;
       }
-      return false;
     }
-    // Allow the host to load its initial HTML document regardless of its internal URL.
-    return true;
+    return false;
   };
-  await web.loadHTML(hubDocument(model()));
-  await web.present(true);
-  return action;
+  await web.loadHTML(hubDocument(model(),page));
+  const dismissed=web.present(true).then(()=>{closed=true;return null;});
+  while(!closed){
+    const action=await Promise.race([dismissed,nextCommand()]);
+    if(!action||closed)return null;
+    page.tab=action.tab;
+    page.message="";
+    try{
+      if(action.op==="recovery"||action.op==="native"){
+        await dismissed;
+        return action;
+      }
+      if(action.op==="open"){
+        const item=getInstalled(action.id),a=item.current;
+        const run=importModule(modulePath(a));
+        if(typeof run!=="function")throw Error("应用入口无效");
+        if(typeof run.inline!=="function"){
+          page.message="该应用还是旧版，请刷新目录并更新至支持内嵌的版本。也可通过原生备用菜单启动。";
+        }else{
+          const dir=fm.joinPath(data,a.id);
+          if(!fm.fileExists(dir))fm.createDirectory(dir,true);
+          const appContext={id:a.id,version:a.version,dataDir:dir};
+          const appHTML=await run.inline(appContext,"show");
+          if(typeof appHTML!=="string")throw Error("内嵌页面返回无效");
+          current={run,appContext};
+          page.appHTML=appHTML;page.appName=a.name;
+        }
+      }else if(action.op==="home"){
+        current=null;delete page.appHTML;delete page.appName;
+      }else if(action.op==="app-action"){
+        if(!current)throw Error("没有正在运行的应用");
+        const appHTML=await current.run.inline(current.appContext,action.id);
+        if(typeof appHTML!=="string")throw Error("内嵌页面返回无效");
+        page.appHTML=appHTML;
+      }else{
+        if(current)throw Error("请先返回应用中心");
+        page.message=await execute(action);
+      }
+    }catch(e){page.message="操作失败："+String(e);}
+    if(closed)return null;
+    // Render into the existing presented WebView; never wait for a JS callback.
+    await web.loadHTML(hubDocument(model(),page));
+    busy=false;
+  }
+  return null;
 }
 async function nativeHub(){
 while (true) {
