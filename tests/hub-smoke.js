@@ -1,0 +1,22 @@
+// Node-only smoke checks; not a Scriptable/iPhone test.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname,"..");
+const read = name => fs.readFileSync(path.join(root,name),"utf8");
+const code=read("nexus/main.js");
+const expected="// Generated from hub/style.css, hub/view.js, nexus/runtime.js.\nconst HUB_CSS = "+JSON.stringify(read("hub/style.css"))+";\n"+read("hub/view.js")+"\n"+read("nexus/runtime.js");
+assert.equal(code,expected,"Published bundle must match source");
+const mod={exports:null};
+const {hubDocument,hubMarkup}=new Function("module",code+"\nreturn {hubDocument,hubMarkup};")(mod);
+assert.equal(typeof mod.exports,"function");
+const registry=JSON.parse(read("registry.json"));
+const demo=registry.apps.find(a=>a.id==="demo");
+assert.equal(demo.packageSizeBytes,Buffer.byteLength(read(demo.entry)));
+const model={version:"0.2.0",apps:[{...demo,installed:true,installedVersion:demo.version,previousVersion:"",update:false}]};
+const html=hubDocument(model);
+for(const token of ["探索","我的应用","安装包大小",demo.packageSizeBytes+" B",demo.publishedAt,"数据存储","prefers-color-scheme:dark","safe-area-inset-top","120px"]) assert.ok(html.includes(token),token);
+assert.ok(!html.includes("<script src="));
+assert.ok(hubMarkup({version:"0.2.0",apps:[{...model.apps[0],name:"<script>bad</script>"}]}).includes("&lt;script&gt;bad&lt;/script&gt;"));
+new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+console.log("Hub smoke checks passed; device verification still required.");
