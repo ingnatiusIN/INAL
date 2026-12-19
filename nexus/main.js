@@ -141,7 +141,11 @@ function hubClient(motion) {
     if(!preview.firstElementChild)return;
     preview.firstElementChild.hidden=false;
     preview.hidden=false;
-    if(embedded)navBar.hidden=false;
+    if(embedded){
+      var navItems=document.querySelectorAll("[data-tab]");
+      for(var j=0;j<navItems.length;j++)navItems[j].setAttribute("aria-current",navItems[j].getAttribute("data-tab")===tab?"page":"false");
+      navBar.hidden=false;
+    }
   }
   function hidePreview(){
     preview.hidden=true;preview.innerHTML="";
