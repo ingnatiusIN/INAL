@@ -53,3 +53,12 @@ button:active{opacity:.65}
 :root{--top:max(84px,calc(env(safe-area-inset-top,0px) + 40px))}
 .brand{z-index:3;color:var(--ink)}
 .hero-mark{right:20px;font-size:38px}
+
+/* Lumen 0.3.2 interaction states. */
+.danger-btn{background:#ff453a!important;color:#fff!important}
+#status[data-kind="error"]{background:#ff453a;color:#fff}
+#status .retry{background:none;border:0;color:inherit;font-weight:700;padding:4px 2px 4px 10px}
+button[data-busy]{opacity:.65;pointer-events:none}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--muted);border-top-color:var(--ink);border-radius:50%;animation:inal-spin .7s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes inal-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
