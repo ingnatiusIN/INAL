@@ -233,7 +233,7 @@ async function graphicHub(){
     const action=await Promise.race([dismissed,nextCommand()]);
     if(!action||closed)return null;
     page.tab=action.tab;
-    page.message="";
+    page.message="";delete page.messageType;delete page.retryOp;delete page.retryId;
     delete page.returning;delete page.entering;
     try{
       if(action.op==="recovery"||action.op==="native"){
@@ -266,7 +266,7 @@ async function graphicHub(){
         if(current)throw Error("请先返回应用中心");
         page.message=await execute(action);
       }
-    }catch(e){page.message="操作失败："+String(e);}
+    }catch(e){page.message="操作失败："+String(e);page.messageType="error";if(["refresh","install","open"].includes(action.op)){page.retryOp=action.op;page.retryId=action.id;}}
     if(closed)return null;
     // Render into the existing presented WebView; never wait for a JS callback.
     await web.loadHTML(hubDocument(model(),page));

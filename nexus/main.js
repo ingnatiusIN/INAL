@@ -235,11 +235,13 @@ function hubClient(motion) {
     if(b.id==="confirm-ok"){modal.hidden=true;if(pending){var p=pending;pending=null;send(p.op,p.id);}return;}
     if(b.hasAttribute("data-command")&&!waiting){
       var op=b.getAttribute("data-command"),id=b.getAttribute("data-id"),question=b.getAttribute("data-confirm");
-      if(question){pending={op:op,id:id};document.getElementById("confirm-text").textContent=question;modal.hidden=false;}else{if(op==="open")b.setAttribute("data-opening","");send(op,id);}
+      if(question){pending={op:op,id:id};document.getElementById("confirm-text").textContent=question;var ok=document.getElementById("confirm-ok");ok.className="pill"+(op==="uninstall"||op==="rollback"?" danger-btn":"");ok.textContent=op==="uninstall"?"卸载":op==="install"?"安装":"确认";modal.hidden=false;}else{if(op==="open")b.setAttribute("data-opening","");if(op==="install"){b.setAttribute("data-busy","");b.innerHTML='<span class="spin"></span>安装中';}send(op,id);}
     }
   });
   document.addEventListener("input",function(ev){if(ev.target.id==="search")filter();});
   window.addEventListener("error",function(){showMessage("页面异常，请关闭页面并使用 Origin 恢复入口。");});
+  var statusEl=document.getElementById("status");
+  if(statusEl&&!statusEl.hidden&&statusEl.getAttribute("data-kind")==="ok")window.setTimeout(function(){statusEl.hidden=true;},2200);
   render(true);
 }
 function hubDocument(model, page) {
@@ -248,7 +250,7 @@ function hubDocument(model, page) {
   const tab=["store","library","settings"].includes(page.tab)?page.tab:"store";
   const inline=typeof page.appHTML==="string";
   const body=inline?'<section class="screen"><div class="titlebar"><button class="back-circle" data-command="home" aria-label="返回应用中心">‹</button><h1>'+escape(page.appName)+'</h1><small>v'+escape(page.appVersion||"")+'</small></div>'+page.appHTML+'</section>':hubMarkup(model);
-  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline data-can-back':'')+(page.returning?' data-returning':'')+(page.entering?' data-entering':'')+'>'+body+'</main><div id="return-preview" aria-hidden="true" inert hidden></div>'+(inline?'<template id="return-template">'+hubMarkup(model,tab)+'</template>':'')+'<div id="status" role="status" aria-live="polite"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+'</div><nav id="hub-nav" aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')(('+ionicSwipeMotion.toString()+')());</script></body></html>';
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline data-can-back':'')+(page.returning?' data-returning':'')+(page.entering?' data-entering':'')+'>'+body+'</main><div id="return-preview" aria-hidden="true" inert hidden></div>'+(inline?'<template id="return-template">'+hubMarkup(model,tab)+'</template>':'')+'<div id="status" role="status" aria-live="polite" data-kind="'+(page.messageType==="error"?"error":"ok")+'"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+(page.retryOp?' <button class="retry" data-command="'+escape(page.retryOp)+'" data-id="'+escape(page.retryId||"")+'">重试 ›</button>':'')+'</div><nav id="hub-nav" aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')(('+ionicSwipeMotion.toString()+')());</script></body></html>';
 }
 
 // INAL Nexus v0.2.6 runtime source. Bundled with hub/view.js and hub/style.css.
@@ -486,7 +488,7 @@ async function graphicHub(){
     const action=await Promise.race([dismissed,nextCommand()]);
     if(!action||closed)return null;
     page.tab=action.tab;
-    page.message="";
+    page.message="";delete page.messageType;delete page.retryOp;delete page.retryId;
     delete page.returning;delete page.entering;
     try{
       if(action.op==="recovery"||action.op==="native"){
@@ -519,7 +521,7 @@ async function graphicHub(){
         if(current)throw Error("请先返回应用中心");
         page.message=await execute(action);
       }
-    }catch(e){page.message="操作失败："+String(e);}
+    }catch(e){page.message="操作失败："+String(e);page.messageType="error";if(["refresh","install","open"].includes(action.op)){page.retryOp=action.op;page.retryId=action.id;}}
     if(closed)return null;
     // Render into the existing presented WebView; never wait for a JS callback.
     await web.loadHTML(hubDocument(model(),page));
