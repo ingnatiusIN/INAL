@@ -1,5 +1,5 @@
 // Generated from hub/style.css, hub/view.js, nexus/runtime.js.
-const HUB_CSS = ":root{color-scheme:light dark;--bg:#fafafa;--surface:#fff;--soft:#ececec;--ink:#161616;--muted:#626262;--line:#ddd;--accent:#161616;--on:#fff;--top:max(120px,calc(env(safe-area-inset-top,0px) + 56px));--bottom:calc(68px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,sans-serif}\n@media(prefers-color-scheme:dark){:root{--bg:#101010;--surface:#1a1a1a;--soft:#292929;--ink:#f4f4f4;--muted:#a5a5a5;--line:#353535;--accent:#f0f0f0;--on:#151515}}\n*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--ink)}[hidden]{display:none!important}button,input{font:inherit}button{border:0;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible,input:focus-visible{outline:2px solid var(--muted);outline-offset:2px}\nmain{display:block;position:relative;padding-top:120px;padding-top:var(--top,120px);padding-bottom:100px;padding-bottom:calc(var(--bottom,68px) + 12px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}.screen{max-width:760px;margin:auto;padding:12px 22px 30px}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--muted);font-weight:700}header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 22px}h1{font-size:36px;letter-spacing:-1.4px;line-height:1.14;margin:0}h2{font-size:20px;margin:26px 0 12px;letter-spacing:-.3px}p{margin:8px 0;line-height:1.55;overflow-wrap:anywhere}small,.muted{color:var(--muted);font-size:13px}.hero{background:#191919;color:#fff;border-radius:22px;padding:24px;overflow:hidden;min-height:180px}.hero .eyebrow,.hero p{color:#bdbdbd}.hero h2{font-size:25px;margin:17px 0 6px}.hero-mark{font-size:62px;letter-spacing:-5px;font-weight:800;color:#555;text-align:right;line-height:1}.pill{min-height:44px;padding:0 16px;border-radius:100px;background:var(--accent);color:var(--on);font-size:14px;font-weight:650;white-space:nowrap}.outline{background:var(--soft);color:var(--ink)}.search{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:14px;margin:18px 0 4px;padding:0 14px;color:var(--muted)}.search input{width:100%;min-height:46px;border:0;background:none;color:var(--ink);font-size:16px}.app-row{display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}.app-label{display:flex;align-items:center;gap:12px;min-width:0;flex:1;background:none;padding:0;text-align:left}.appicon{width:56px;height:56px;border-radius:15px;background:var(--soft);display:grid;place-items:center;flex-shrink:0}.appicon svg{width:28px;height:28px}.app-text{display:flex;flex-direction:column;gap:4px;min-width:0}.app-text strong,.app-text small{overflow-wrap:anywhere}.empty{text-align:center;padding:34px 8px;color:var(--muted);font-size:14px}.back{background:none;min-height:44px;color:var(--muted);padding:0 8px 0 0}.detail-head{display:flex;gap:16px;align-items:flex-start;margin:12px 0 24px}.detail-head .appicon{width:84px;height:84px;border-radius:22px}.detail-head .appicon svg{width:42px;height:42px}.detail-head>div{flex:1;min-width:0}.detail-head h1{font-size:27px;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);text-align:center;padding:16px 0;gap:4px}.metrics>div+div{border-left:1px solid var(--line)}.metrics small,.metrics b{display:block}.metrics b{font-size:17px;margin-top:8px;overflow-wrap:anywhere}.metrics b.date{font-size:12px;margin-top:12px}.card{background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:17px}.card h2{margin:6px 0}.copy{white-space:pre-wrap}.summary{display:flex;align-items:baseline;gap:8px;background:var(--soft);padding:16px;border-radius:17px}.summary b{font-size:26px}.summary span{color:var(--muted);font-size:13px;margin-right:12px}.setting-list{border-radius:16px;background:var(--surface);border:1px solid var(--line);overflow:hidden}.setting-list>*{width:100%;min-height:54px;padding:12px 15px;background:none;display:flex;align-items:center;justify-content:space-between;text-align:left}.setting-list>*+*{border-top:1px solid var(--line)}.setting-list span{color:var(--muted);font-size:13px}.note{margin-top:18px}nav{position:fixed;bottom:0;left:0;right:0;height:var(--bottom);padding:4px max(18px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(18px,env(safe-area-inset-left,0px));border-top:1px solid var(--line);background:var(--surface);display:flex;justify-content:space-around}nav button{flex:1;max-width:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:none;color:var(--muted);font-size:11px}nav button[aria-current=page]{color:var(--ink);font-weight:700}nav svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#status{position:fixed;bottom:calc(var(--bottom) + 8px);left:20px;right:20px;max-width:720px;margin:auto;padding:13px;border-radius:14px;background:var(--accent);color:var(--on);font-size:13px;z-index:2;box-shadow:0 4px 20px #0003}.modal{position:fixed;inset:var(--top) 0 var(--bottom);z-index:4;background:#0007;display:grid;place-items:center;padding:22px}.dialog{background:var(--surface);border-radius:22px;padding:22px;width:min(100%,380px);border:1px solid var(--line)}.dialog h2{margin:0 0 10px}.dialog .actions{justify-content:flex-end}@media(max-width:360px){.screen{padding-inline:15px}.pill{padding-inline:12px}.appicon{width:48px;height:48px}h1{font-size:30px}}\n\n/* Lightweight edge indicator: only one overlay, no page snapshots. */\n#edge-feedback{position:fixed;top:50%;left:-44px;width:44px;height:48px;border-radius:0 26px 26px 0;display:grid;place-items:center;background:var(--soft);color:var(--ink);opacity:0;pointer-events:none;transform:translateY(-50%);z-index:5;transition:opacity 100ms ease,transform 120ms ease-out}\n#edge-feedback[data-side=right]{left:auto;right:-44px;border-radius:26px 0 0 26px}\n#edge-feedback[data-active]{opacity:1;transition:none}\n#edge-feedback[data-ready]{background:var(--accent);color:var(--on)}\n#main[data-returning] .screen:not([hidden]){animation:inal-return-in 150ms ease-out both}\n@keyframes inal-return-in{from{opacity:.65}to{opacity:1}}\n@media(prefers-reduced-motion:reduce){#edge-feedback{transition:none}#main[data-returning] .screen{animation:none}}\n";
+const HUB_CSS = ":root{color-scheme:light dark;--bg:#fafafa;--surface:#fff;--soft:#ececec;--ink:#161616;--muted:#626262;--line:#ddd;--accent:#161616;--on:#fff;--top:max(120px,calc(env(safe-area-inset-top,0px) + 56px));--bottom:calc(68px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,sans-serif}\n@media(prefers-color-scheme:dark){:root{--bg:#101010;--surface:#1a1a1a;--soft:#292929;--ink:#f4f4f4;--muted:#a5a5a5;--line:#353535;--accent:#f0f0f0;--on:#151515}}\n*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--ink)}[hidden]{display:none!important}button,input{font:inherit}button{border:0;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible,input:focus-visible{outline:2px solid var(--muted);outline-offset:2px}\nmain{display:block;position:relative;padding-top:120px;padding-top:var(--top,120px);padding-bottom:100px;padding-bottom:calc(var(--bottom,68px) + 12px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}.screen{max-width:760px;margin:auto;padding:12px 22px 30px}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--muted);font-weight:700}header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 22px}h1{font-size:36px;letter-spacing:-1.4px;line-height:1.14;margin:0}h2{font-size:20px;margin:26px 0 12px;letter-spacing:-.3px}p{margin:8px 0;line-height:1.55;overflow-wrap:anywhere}small,.muted{color:var(--muted);font-size:13px}.hero{background:#191919;color:#fff;border-radius:22px;padding:24px;overflow:hidden;min-height:180px}.hero .eyebrow,.hero p{color:#bdbdbd}.hero h2{font-size:25px;margin:17px 0 6px}.hero-mark{font-size:62px;letter-spacing:-5px;font-weight:800;color:#555;text-align:right;line-height:1}.pill{min-height:44px;padding:0 16px;border-radius:100px;background:var(--accent);color:var(--on);font-size:14px;font-weight:650;white-space:nowrap}.outline{background:var(--soft);color:var(--ink)}.search{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:14px;margin:18px 0 4px;padding:0 14px;color:var(--muted)}.search input{width:100%;min-height:46px;border:0;background:none;color:var(--ink);font-size:16px}.app-row{display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}.app-label{display:flex;align-items:center;gap:12px;min-width:0;flex:1;background:none;padding:0;text-align:left}.appicon{width:56px;height:56px;border-radius:15px;background:var(--soft);display:grid;place-items:center;flex-shrink:0}.appicon svg{width:28px;height:28px}.app-text{display:flex;flex-direction:column;gap:4px;min-width:0}.app-text strong,.app-text small{overflow-wrap:anywhere}.empty{text-align:center;padding:34px 8px;color:var(--muted);font-size:14px}.back{background:none;min-height:44px;color:var(--muted);padding:0 8px 0 0}.detail-head{display:flex;gap:16px;align-items:flex-start;margin:12px 0 24px}.detail-head .appicon{width:84px;height:84px;border-radius:22px}.detail-head .appicon svg{width:42px;height:42px}.detail-head>div{flex:1;min-width:0}.detail-head h1{font-size:27px;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);text-align:center;padding:16px 0;gap:4px}.metrics>div+div{border-left:1px solid var(--line)}.metrics small,.metrics b{display:block}.metrics b{font-size:17px;margin-top:8px;overflow-wrap:anywhere}.metrics b.date{font-size:12px;margin-top:12px}.card{background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:17px}.card h2{margin:6px 0}.copy{white-space:pre-wrap}.summary{display:flex;align-items:baseline;gap:8px;background:var(--soft);padding:16px;border-radius:17px}.summary b{font-size:26px}.summary span{color:var(--muted);font-size:13px;margin-right:12px}.setting-list{border-radius:16px;background:var(--surface);border:1px solid var(--line);overflow:hidden}.setting-list>*{width:100%;min-height:54px;padding:12px 15px;background:none;display:flex;align-items:center;justify-content:space-between;text-align:left}.setting-list>*+*{border-top:1px solid var(--line)}.setting-list span{color:var(--muted);font-size:13px}.note{margin-top:18px}nav{position:fixed;bottom:0;left:0;right:0;height:var(--bottom);padding:4px max(18px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(18px,env(safe-area-inset-left,0px));border-top:1px solid var(--line);background:var(--surface);display:flex;justify-content:space-around}nav button{flex:1;max-width:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:none;color:var(--muted);font-size:11px}nav button[aria-current=page]{color:var(--ink);font-weight:700}nav svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#status{position:fixed;bottom:calc(var(--bottom) + 8px);left:20px;right:20px;max-width:720px;margin:auto;padding:13px;border-radius:14px;background:var(--accent);color:var(--on);font-size:13px;z-index:2;box-shadow:0 4px 20px #0003}.modal{position:fixed;inset:var(--top) 0 var(--bottom);z-index:4;background:#0007;display:grid;place-items:center;padding:22px}.dialog{background:var(--surface);border-radius:22px;padding:22px;width:min(100%,380px);border:1px solid var(--line)}.dialog h2{margin:0 0 10px}.dialog .actions{justify-content:flex-end}@media(max-width:360px){.screen{padding-inline:15px}.pill{padding-inline:12px}.appicon{width:48px;height:48px}h1{font-size:30px}}\n\n\n/* One existing page follows the finger; no persistent GPU promotion. */\nhtml,body{overflow-x:hidden}\n#main[data-swiping]{will-change:transform}\n#main[data-returning] .screen:not([hidden]){animation:inal-return-in 150ms ease-out both}\n@keyframes inal-return-in{from{opacity:.65}to{opacity:1}}\n@media(prefers-reduced-motion:reduce){#main[data-returning] .screen{animation:none}}\n";
 // Hub renderer: source, bundled into the Nexus release.
 function hubMarkup(model) {
   const e = v => String(v == null ? "" : v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -23,19 +23,67 @@ function hubMarkup(model) {
 }
 
 // Both inward edge gestures navigate back. Pure classifier for smoke tests.
-function hubEdgeBack(start,end,width) {
-  if(!start||!end||!Number.isFinite(width)||width<100)return false;
-  var dx=end.x-start.x,dy=end.y-start.y;
-  var edge=Math.min(48,width*0.18);
-  if(Math.abs(dx)<45||Math.abs(dy)>48||Math.abs(dx)<Math.abs(dy)*1.35)return false;
-  return (start.x>=0&&start.x<=edge&&dx>0)||(start.x>=width-edge&&start.x<=width&&dx<0);
+function ionicSwipeMotion() {
+  /*
+   * Adapted from Ionic Framework core/src/utils/gesture/{swipe-back,index,recognizers}.ts
+   * https://github.com/ionic-team/ionic-framework (MIT)
+   * Copyright (c) 2015-present Drifty Co.
+   *
+   * Permission is hereby granted, free of charge, to any person obtaining a copy
+   * of this software and associated documentation files (the "Software"), to deal
+   * in the Software without restriction, including without limitation the rights
+   * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   * copies of the Software, and to permit persons to whom the Software is
+   * furnished to do so, subject to the following conditions:
+   * The above copyright notice and this permission notice shall be included in
+   * all copies or substantial portions of the Software.
+   * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+   * THE SOFTWARE.
+   */
+  const clamp=(min,n,max)=>Math.max(min,Math.min(n,max));
+  const maxCosine=Math.cos(40*Math.PI/180);
+  function direction(dx,dy){
+    const distance=dx*dx+dy*dy;
+    if(distance<100)return 0; // Ionic pan threshold 10 px
+    return dx/Math.sqrt(distance)>maxCosine?1:-1;
+  }
+  function update(detail,x,y,time){
+    const timeDelta=time-detail.currentTime;
+    if(timeDelta>0&&timeDelta<100){
+      const velocityX=(x-detail.currentX)/timeDelta;
+      detail.velocityX=velocityX*0.7+detail.velocityX*0.3;
+    }
+    detail.currentX=x;detail.currentY=y;detail.currentTime=time;
+    detail.deltaX=x-detail.startX;
+  }
+  function end(detail,width){
+    const delta=detail.deltaX;
+    const stepValue=delta/width;
+    const velocity=detail.velocityX;
+    const z=width/2.0;
+    const shouldComplete=velocity>=0&&(velocity>0.2||delta>z);
+    const missing=shouldComplete?1-stepValue:stepValue;
+    const missingDistance=missing*width;
+    let realDur=0;
+    if(missingDistance>5){
+      const dur=missingDistance/Math.abs(velocity);
+      realDur=Math.min(dur,540);
+    }
+    return {shouldComplete,step:stepValue<=0?0.01:clamp(0,stepValue,0.9999),duration:realDur};
+  }
+  return {direction,update,end,clamp};
 }
 
-function hubClient(edgeBack) {
+function hubClient(motion) {
   var tab="store",detail="",pending=null,waiting=false,ticket=0;
   var main=document.getElementById("main"), status=document.getElementById("status"), modal=document.getElementById("confirm");
   var embedded=main.hasAttribute("data-inline");
-  var indicator=document.getElementById("edge-feedback");
+
   tab=main.getAttribute("data-initial-tab")||"store";
   function showMessage(message){status.textContent=message||"";status.hidden=!message;}
   function render(reset){
@@ -60,9 +108,9 @@ function hubClient(edgeBack) {
     showMessage(op==="recovery"||op==="native"?"请点左上角关闭按钮进入独立恢复或备用菜单。":"正在处理…");
     location.href="https://inal.invalid/command/"+encodeURIComponent(op)+"/"+encodeURIComponent(id||"_")+"?n="+(++ticket)+"&tab="+encodeURIComponent(tab);
   }
-  // Edge feedback: one small element, no cached page or animation loop.
-  var swipe=null,suppressClickUntil=0;
-  function canBack(){return !waiting&&modal.hidden&&(embedded||!!detail);}
+  // INAL adapter: touch events + one existing page; no snapshots or router dependency.
+  var swipe=null,settling=false,suppressClickUntil=0,frame=0;
+  function canBack(){return !waiting&&!settling&&modal.hidden&&(embedded||!!detail);}
   function goBack(){
     if(!canBack())return false;
     if(embedded)send("home","");
@@ -73,60 +121,78 @@ function hubClient(edgeBack) {
     for(var i=0;i<list.length;i++)if(list[i].identifier===id)return list[i];
     return null;
   }
-  function hideFeedback(){
-    indicator.removeAttribute("data-active");
-    indicator.removeAttribute("data-ready");
-    indicator.style.transform="";
+  function paint(x){main.style.transform="translate3d("+x+"px,0,0)";}
+  function clearMotion(){
+    if(frame){window.cancelAnimationFrame(frame);frame=0;}
+    main.style.transition="";main.style.transform="";
+    main.removeAttribute("data-swiping");
+  }
+  function settle(complete,duration,width){
+    settling=true;suppressClickUntil=Date.now()+Math.max(350,duration+80);
+    if(frame){window.cancelAnimationFrame(frame);frame=0;}
+    var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(reduced)duration=0;
+    main.style.transition="transform "+duration+"ms cubic-bezier(.32,.72,0,1)";
+    paint(complete?width:0);
+    var done=function(){
+      clearMotion();settling=false;
+      if(complete)goBack();
+    };
+    if(duration)window.setTimeout(done,duration+20);else done();
   }
   function cancelSwipe(){
-    if(swipe&&swipe.locked)suppressClickUntil=Date.now()+350;
-    swipe=null;hideFeedback();
-  }
-  function distance(start,t){return (t.clientX-start.x)*(start.side==="left"?1:-1);}
-  function paint(start,dx){
-    var travel=Math.min(44,Math.max(0,dx)*0.75+10);
-    indicator.setAttribute("data-active","");
-    if(dx>=45)indicator.setAttribute("data-ready","");else indicator.removeAttribute("data-ready");
-    indicator.style.transform="translate3d("+(start.side==="left"?travel:-travel)+"px,-50%,0)";
+    var old=swipe;swipe=null;
+    if(old&&old.captured)settle(false,180,old.w);
   }
   document.addEventListener("touchstart",function(ev){
-    cancelSwipe();
+    if(swipe){cancelSwipe();return;}
     if(!canBack()||ev.touches.length!==1)return;
     var target=ev.target;
     if(target&&target.closest&&target.closest("input,textarea,select,[contenteditable],[data-no-edge-back]"))return;
     var t=ev.touches[0],w=window.innerWidth||document.documentElement.clientWidth;
-    var edge=Math.min(48,w*0.18);
-    if(t.clientX<0||t.clientX>w||(t.clientX>edge&&t.clientX<w-edge))return;
+    if(t.clientX<0||t.clientX>50)return;
     var contentTop=main.getBoundingClientRect().top+(parseFloat(getComputedStyle(main).paddingTop)||0);
     if(t.clientY<Math.max(0,contentTop-8))return;
-    swipe={id:t.identifier,x:t.clientX,y:t.clientY,w:w,side:t.clientX<=edge?"left":"right",locked:false};
-    indicator.setAttribute("data-side",swipe.side);
-    indicator.style.top=Math.max(34,Math.min((window.innerHeight||900)-34,t.clientY))+"px";
+    swipe={id:t.identifier,w:w,startX:t.clientX,startY:t.clientY,currentX:t.clientX,currentY:t.clientY,currentTime:ev.timeStamp||Date.now(),velocityX:0,deltaX:0,captured:false};
   },{passive:true});
   document.addEventListener("touchmove",function(ev){
     if(!swipe)return;
     if(!canBack()||ev.touches.length!==1){cancelSwipe();return;}
     var t=findTouch(ev.touches,swipe.id);
     if(!t){cancelSwipe();return;}
-    var dx=distance(swipe,t),dy=Math.abs(t.clientY-swipe.y);
-    if(dy>48||(!swipe.locked&&dy>18&&dy>Math.max(0,dx)*1.2)||(!swipe.locked&&dx< -10)){cancelSwipe();return;}
-    if(!swipe.locked&&dx>=8&&dx>dy*1.25)swipe.locked=true;
-    if(swipe.locked){
-      if(ev.cancelable)ev.preventDefault();
-      paint(swipe,dx);
+    motion.update(swipe,t.clientX,t.clientY,ev.timeStamp||Date.now());
+    if(!swipe.captured){
+      var dir=motion.direction(swipe.deltaX,t.clientY-swipe.startY);
+      if(!dir)return;
+      if(dir<0||!ev.cancelable){cancelSwipe();return;}
+      swipe.captured=true;
+      // Same threshold reset as Ionic: avoid a jump at capture.
+      swipe.startX=t.clientX;swipe.startY=t.clientY;swipe.deltaX=0;
+      main.removeAttribute("data-returning");
+      main.setAttribute("data-swiping","");
+      main.style.transition="none";
     }
+    if(ev.cancelable)ev.preventDefault();
+    if(!frame)frame=window.requestAnimationFrame(function(){
+      frame=0;
+      if(swipe&&swipe.captured)paint(motion.clamp(0,swipe.deltaX,swipe.w));
+    });
   },{passive:false});
   document.addEventListener("touchcancel",cancelSwipe,{passive:true});
   document.addEventListener("touchend",function(ev){
-    var start=swipe;swipe=null;hideFeedback();
-    if(!start)return;
-    if(start.locked)suppressClickUntil=Date.now()+350;
-    if(ev.touches.length||!canBack())return;
-    var t=findTouch(ev.changedTouches,start.id);
-    if(t&&edgeBack(start,{x:t.clientX,y:t.clientY},start.w)&&goBack())suppressClickUntil=Date.now()+350;
+    var old=swipe;swipe=null;
+    if(!old||!old.captured)return;
+    var t=findTouch(ev.changedTouches,old.id);
+    if(!t||ev.touches.length||!canBack()){settle(false,180,old.w);return;}
+    var time=ev.timeStamp||Date.now();
+    // A paused finger is not a fling. Otherwise retain Ionic velocity smoothing.
+    if(time-old.currentTime>=100)old.velocityX=0;
+    motion.update(old,t.clientX,t.clientY,time);
+    var result=motion.end(old,old.w);
+    settle(result.shouldComplete,result.duration,old.w);
   },{passive:true});
   document.addEventListener("click",function(ev){
-    if(Date.now()<suppressClickUntil){ev.preventDefault();ev.stopImmediatePropagation();}
+    if(settling||Date.now()<suppressClickUntil){ev.preventDefault();ev.stopImmediatePropagation();}
   },true);
   document.addEventListener("click",function(ev){
     var b=ev.target.closest("button");if(!b)return;
@@ -151,10 +217,10 @@ function hubDocument(model, page) {
   const tab=["store","library","settings"].includes(page.tab)?page.tab:"store";
   const inline=typeof page.appHTML==="string";
   const body=inline?'<section class="screen"><button class="back" data-command="home">‹ 返回应用中心</button><h1 style="font-size:28px;margin:8px 0 24px">'+escape(page.appName)+'</h1>'+page.appHTML+'</section>':hubMarkup(model);
-  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline data-can-back':'')+(page.returning?' data-returning':'')+'>'+body+'</main><div id="edge-feedback" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg></div><div id="status" role="status" aria-live="polite"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+'</div><nav aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')('+hubEdgeBack.toString()+');</script></body></html>';
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline data-can-back':'')+(page.returning?' data-returning':'')+'>'+body+'</main><div id="status" role="status" aria-live="polite"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+'</div><nav aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')(('+ionicSwipeMotion.toString()+')());</script></body></html>';
 }
 
-// INAL Nexus v0.2.4 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.2.5 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
