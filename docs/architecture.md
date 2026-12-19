@@ -27,6 +27,9 @@ docs/
 ## 数据
 沿用 INAL-Hub 本地根目录，programs/、data/<id>/、config/、backups/、cache/、logs/、temp/、system/ 按需创建。Keychain 保存密钥。iCloud 初期仅可选备份/恢复，不做实时双向同步。
 ## 当前状态
-Origin / Nexus v0.1.0 已提交，支持手动安装、离线启动、恢复菜单、固定 commit 更新与直接 app/<id> 路由；尚待 iPhone Air 真机验证。旧启动器与 demo 保留，正式 Hub、自动更新、动作和小组件路由仍为计划。现有招行写入、组件及账本保持不变，未来迁移须经验证。
+Origin v0.1.0 与 Nexus v0.2.0 已发布。Nexus v0.2.0 包含黑白极简 WebView Hub、应用搜索与详情、安装/更新/卸载/回滚、原生备用菜单及直接 app/<id> 路由。代码语法、HTML 渲染字符串、清单大小及模拟文件系统测试通过，v0.2.0 仍需 iPhone Air 真机验证。打开应用或进入 Origin/备用菜单时，当前版本提示用户通过宿主关闭按钮结束 WebView 后完成交接。自动更新、动作和小组件路由、Vault 与 Relay 仍为计划。旧启动器及 demo 保留。现有招行写入、组件及账本保持不变，未来迁移须经验证。
 ## 安全边界
 只接受本仓库可信代码。Scriptable 模块共用宿主权限，应用清单不能强制沙盒隔离；固定 commit 也不是签名验证。
+
+## Hub 构建
+界面源文件 hub/view.js、hub/style.css 与运行逻辑 nexus/runtime.js 分离；node scripts/build-hub.js 生成 nexus/main.js，node tests/hub-smoke.js 进行基本检查。生成文件不得手动修改。固定版本 manifest 最后更新。当前未部署自动构建工作流。
