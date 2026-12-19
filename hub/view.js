@@ -97,7 +97,7 @@ function hubClient(edgeBack) {
     if(t&&edgeBack(start,{x:t.clientX,y:t.clientY,t:Date.now()},start.w)&&goBack())suppressClickUntil=Date.now()+350;
   },{passive:true});
   document.addEventListener("click",function(ev){
-    if(Date.now()<suppressClickUntil){ev.preventDefault();ev.stopPropagation();}
+    if(Date.now()<suppressClickUntil){ev.preventDefault();ev.stopImmediatePropagation();}
   },true);
   document.addEventListener("click",function(ev){
     var b=ev.target.closest("button");if(!b)return;
