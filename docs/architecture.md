@@ -2,13 +2,16 @@
 ## 定位
 个人应用中心，仅自己的应用；GitHub 分发，Scriptable 运行，本地优先。Hub 采用类似 App Store 的商店、我的应用、设置三类入口。
 ## 分层
-- Launcher：最小稳定入口及独立恢复菜单；Hub 故障时仍可启动恢复。
+- Origin（原点）：最小稳定引导入口及独立恢复菜单；负责 Nexus 安装、启动、更新与回滚。
+- Nexus（中枢）：可更新的运行时，负责应用管理及路由；后续承载公共服务。
 - Hub：目录、安装、更新、打开、回滚、卸载、全局设置。
 - Apps：各自版本、数据、入口与 UI。支持交互界面、脚本任务、自动化、小组件。
 - SDK：按需复用存储、网络、WebView 桥、AI、主题机制、备份、日志；不要求应用依赖所有公共模块。构建时固定依赖版本。
 ## 目标仓库
 ```text
-launcher.js
+origin.js
+nexus/
+launcher.js  # 旧版兼容入口
 registry.json
 hub/
 apps/<app-id>/
@@ -24,6 +27,6 @@ docs/
 ## 数据
 沿用 INAL-Hub 本地根目录，programs/、data/<id>/、config/、backups/、cache/、logs/、temp/、system/ 按需创建。Keychain 保存密钥。iCloud 初期仅可选备份/恢复，不做实时双向同步。
 ## 当前状态
-v0.1 启动器和 demo 已存在；其余为计划，尚未实现。现有招行写入、组件及账本保持不变，未来迁移须经验证。
+Origin / Nexus v0.1.0 已提交，支持手动安装、离线启动、恢复菜单、固定 commit 更新与直接 app/<id> 路由；尚待 iPhone Air 真机验证。旧启动器与 demo 保留，正式 Hub、自动更新、动作和小组件路由仍为计划。现有招行写入、组件及账本保持不变，未来迁移须经验证。
 ## 安全边界
 只接受本仓库可信代码。Scriptable 模块共用宿主权限，应用清单不能强制沙盒隔离；固定 commit 也不是签名验证。
