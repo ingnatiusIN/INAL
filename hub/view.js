@@ -17,10 +17,10 @@ function hubMarkup(model) {
   const details=apps.map(a=>'<section class="screen detail" data-detail-screen="'+e(a.id)+'" hidden><button class="back" data-back>‹ 返回</button><div class="detail-head">'+ico(a)+'<div><h1>'+e(a.name)+'</h1><p class="muted">'+e(a.description||"未提供简介")+'</p><div class="actions">'+primary(a)+(a.update?cmd("更新","install",a.id,"切换至 "+a.version+"？"):"")+'</div></div></div><div class="metrics"><div><small>发布版本</small><b>'+e(a.version)+'</b></div><div><small>安装包大小</small><b>'+e(fmt(a.packageSizeBytes))+'</b></div><div><small>发布日期</small><b class="date">'+e(date(a.publishedAt))+'</b></div></div><h2>关于此应用</h2><p class="copy">'+e(a.description||"未提供")+'</p><h2>数据与网络</h2><div class="card"><small>数据存储</small><p>'+e(a.storageDescription||"未提供")+'</p><small>网络需求</small><p>'+e(a.networkDescription||"未提供")+'</p></div><h2>版本动态</h2><div class="card"><strong>版本 '+e(a.version)+'</strong><p class="muted">'+e(date(a.publishedAt))+'</p><p class="copy">'+e(a.changelog||"未提供更新日志")+'</p></div>'+(a.installed?'<h2>应用管理</h2><div class="card"><p>已安装 v'+e(a.installedVersion)+'</p><div class="actions">'+(a.previousVersion?cmd("回滚至 "+a.previousVersion,"rollback",a.id,"切换到上一版本？数据不会回滚。"):"")+cmd("卸载","uninstall",a.id,"卸载应用并保留所有数据？","pill outline")+'</div></div>':'')+'</section>').join("");
   return '<section class="screen" data-screen="store"><div class="eyebrow">INAL / HUB</div><header><h1>探索</h1>'+cmd("刷新目录","refresh","","","pill outline")+'</header><div class="hero"><div class="eyebrow">PERSONAL APP LIBRARY</div><h2>你的应用，由你定义。</h2><p>本地优先 · 独立更新</p><div class="hero-mark">INAL.</div></div><label class="search"><span>⌕</span><input id="search" type="search" placeholder="搜索应用" aria-label="搜索应用"></label><h2>全部应用 <small>'+apps.length+'</small></h2><div id="store-list">'+list(apps)+'</div><div id="no-results" class="empty" hidden>没有匹配的应用</div></section>'+
     '<section class="screen" data-screen="library" hidden><div class="eyebrow">INAL / LIBRARY</div><header><h1>我的应用</h1>'+cmd("刷新目录","refresh","","","pill outline")+'</header><div class="summary"><b>'+installed.length+'</b><span>已安装</span><b>'+updates.length+'</b><span>可切换版本</span></div>'+(updates.length?'<h2>可用版本</h2>'+updates.map(a=>'<article class="app-row"><button class="app-label" data-detail="'+e(a.id)+'">'+ico(a)+'<span class="app-text"><strong>'+e(a.name)+'</strong><small>v'+e(a.installedVersion)+' → v'+e(a.version)+'</small></span></button>'+cmd("更新","install",a.id,"切换至 "+a.version+"？")+'</article>').join(""):"")+'<h2>已安装应用</h2>'+list(installed)+'</section>'+
-    '<section class="screen" data-screen="settings" hidden><div class="eyebrow">INAL / SYSTEM</div><header><h1>设置</h1></header><div class="card"><small>运行环境</small><h2>Nexus '+e(model.version)+'</h2><p class="muted">本地优先 · GitHub 分发</p></div><h2>系统管理</h2><div class="setting-list"><button data-command="refresh">刷新应用目录 <span>›</span></button><button data-command="recovery">系统更新与恢复 <span>›</span></button><button data-command="native">原生备用菜单 <span>›</span></button></div><h2>外观与数据</h2><div class="setting-list"><div>外观 <span>跟随系统</span></div><div>更新模式 <span>手动确认</span></div><div>存储 <span>本地</span></div></div><p class="muted note">AI、iCloud 备份及自动更新将在后续版本开放。</p></section>'+details;
+    '<section class="screen" data-screen="settings" hidden><div class="eyebrow">INAL / SYSTEM</div><header><h1>设置</h1></header><div class="card"><small>运行环境</small><h2>Nexus '+e(model.version)+'</h2><p class="muted">本地优先 · GitHub 分发</p></div><h2>系统管理</h2><div class="setting-list"><button data-command="refresh">刷新应用目录 <span>›</span></button><button data-command="recovery">系统更新与恢复 <span>›</span></button><button data-command="native">原生备用菜单 <span>›</span></button></div><h2>外观与数据</h2><div class="setting-list"><div>外观 <span>跟随系统</span></div><div>更新模式 <span>手动确认</span></div><div>存储 <span>本地</span></div></div><p class="muted note">兼容模式：选定系统操作后，点击左上角关闭按钮继续。AI、备份与自动更新尚未开放。</p></section>'+details;
 }
 function hubClient() {
-  var tab="store",detail="",pending=null,waiting=false,queued=null,receiver=null;
+  var tab="store",detail="",pending=null,waiting=false,ticket=0;
   var main=document.getElementById("main"), status=document.getElementById("status"), modal=document.getElementById("confirm");
   function showMessage(message){status.textContent=message||"";status.hidden=!message;}
   function render(reset){
@@ -30,7 +30,7 @@ function hubClient() {
     for(var j=0;j<screens.length;j++){var s=screens[j];s.hidden=detail?s.getAttribute("data-detail-screen")!==detail:s.getAttribute("data-screen")!==tab;}
     var nav=document.querySelectorAll("[data-tab]");
     for(var k=0;k<nav.length;k++)nav[k].setAttribute("aria-current",nav[k].getAttribute("data-tab")===tab?"page":"false");
-    if(reset)main.scrollTop=0;
+    if(reset)window.scrollTo(0,0);
   }
   function filter(){
     var search=document.getElementById("search");if(!search)return;
@@ -39,18 +39,10 @@ function hubClient() {
     document.getElementById("no-results").hidden=!q||n>0;
   }
   function send(op,id){
-    if(waiting)return;waiting=true;showMessage("正在处理…");
-    var action={op:op,id:id||""};
-    if(receiver){var cb=receiver;receiver=null;cb(action);}else queued=action;
+    if(waiting)return;waiting=true;
+    showMessage("操作已选择，请点左上角原生关闭按钮继续。");
+    location.href="https://inal.invalid/command/"+encodeURIComponent(op)+"/"+encodeURIComponent(id||"_")+"?n="+(++ticket);
   }
-  window.inalNext=function(cb){if(queued){var a=queued;queued=null;cb(a);}else receiver=cb;};
-  window.inalApply=function(markup,message){
-    waiting=false;
-    var old=document.getElementById("search"),q=old?old.value:"";
-    main.innerHTML=markup;var next=document.getElementById("search");if(next)next.value=q;
-    render(false);filter();showMessage(message);
-  };
-  window.inalHandoff=function(message){waiting=true;showMessage(message);};
   document.addEventListener("click",function(ev){
     var b=ev.target.closest("button");if(!b)return;
     if(b.hasAttribute("data-tab")){tab=b.getAttribute("data-tab");detail="";render(true);return;}
