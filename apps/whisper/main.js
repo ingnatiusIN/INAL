@@ -1,151 +1,80 @@
-// INAL Whisper 1.0 — couple notes: write in app, partner sees it on home-screen widget.
-// Sync design (no self-hosted server): a PRIVATE GitHub repo shared by both partners.
-// Each person writes only their own file whisper/<me>.json via GitHub Contents API;
-// the widget reads the partner's file. Token lives in Keychain, never in code or repo.
-// Why not iCloud: Scriptable FileManager.iCloud() is confined to its own app container,
-// a shared iCloud Drive folder is not reachable from Scriptable. Why not secret Gist:
-// anyone with the link can read; private repo requires collaborator access.
-// Config (Keychain keys): whisper.repo="owner/repo", whisper.me="in", whisper.partner="her",
-// whisper.token=<fine-grained PAT with Contents read/write on that one private repo>.
-function esc(v){return String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
-function cfg(){
-  const get=k=>Keychain.contains(k)?Keychain.get(k):"";
-  return{repo:get("whisper.repo"),me:get("whisper.me")||"me",partner:get("whisper.partner")||"partner",token:get("whisper.token")};
-}
-function configured(c){return c.repo&&c.token;}
-async function gh(c,method,path,body){
-  const r=new Request("https://api.github.com/repos/"+c.repo+"/contents/"+path);
-  r.method=method;r.timeoutInterval=15;
-  r.headers={Authorization:"Bearer "+c.token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
-  if(body)r.body=JSON.stringify(body);
-  const s=await r.loadString();
-  if(r.response.statusCode===404)return null;
-  if(r.response.statusCode<200||r.response.statusCode>=300)throw Error("GitHub "+r.response.statusCode);
-  return JSON.parse(s);
-}
-function b64encode(str){return Data.fromString(str).toBase64String();}
-function b64decode(b64){return Data.fromBase64String(b64.replace(/\n/g,"")).toRawString();}
-async function readNotes(c,who){
-  const f=await gh(c,"GET","whisper/"+who+".json");
-  if(!f)return{notes:[],sha:null};
-  try{const d=JSON.parse(b64decode(f.content));return{notes:Array.isArray(d.notes)?d.notes:[],sha:f.sha};}
-  catch(e){return{notes:[],sha:f.sha};}
-}
-async function sendNote(c,text,retried){
-  const cur=await readNotes(c,c.me);
-  cur.notes.unshift({id:"w"+Date.now(),text,time:new Date().toISOString(),from:c.me});
-  const body={message:"whisper from "+c.me,content:b64encode(JSON.stringify({notes:cur.notes.slice(0,100)},null,2))};
-  if(cur.sha)body.sha=cur.sha;
-  try{await gh(c,"PUT","whisper/"+c.me+".json",body);}
-  catch(e){if(!retried&&/409/.test(e.message))return sendNote(c,text,true);throw e;}
-}
-function ago(iso){
-  const s=(Date.now()-new Date(iso))/1000;
-  if(s<60)return"刚刚";if(s<3600)return Math.floor(s/60)+" 分钟前";
-  if(s<86400)return Math.floor(s/3600)+" 小时前";return Math.floor(s/86400)+" 天前";
-}
-
-const CSS='<style>'
-+'.wh{--wh-paper:#fdf6e9;--wh-ink:#3d2c1e;--wh-muted:#9a7f63;--wh-stamp:#c4503c;--wh-line:#e7d9bf;font-family:"Songti SC","STSong",serif;color:var(--wh-ink)}'
-+'@media(prefers-color-scheme:dark){.wh{--wh-paper:#241a12;--wh-ink:#f3e7d3;--wh-muted:#b89a76;--wh-line:#453322}}'
-+'.wh-card-main{position:relative;background:var(--wh-paper);border-radius:6px;padding:26px 24px 22px;box-shadow:0 14px 34px rgba(90,55,20,.20);margin:8px 2px 20px;transform:rotate(-.6deg)}'
-+'.wh-card-main:before{content:"";position:absolute;inset:7px;border:1.5px dashed var(--wh-line);border-radius:4px;pointer-events:none}'
-+'.wh-postmark{position:absolute;top:16px;right:92px;width:64px;height:64px;border:2px solid var(--wh-muted);border-radius:50%;opacity:.42;transform:rotate(12deg);display:grid;place-items:center;text-align:center;font-size:10px;line-height:1.5;color:var(--wh-muted)}'
-+'.wh-stamp{position:absolute;top:18px;right:18px;width:58px;height:70px;background:linear-gradient(160deg,#e07856,#c4503c);color:#fff8ec;border:3px dashed var(--wh-paper);outline:1px solid var(--wh-line);display:grid;place-items:center;text-align:center;font-size:11px;line-height:1.6;transform:rotate(2deg)}'
-+'.wh-from{font-size:12px;letter-spacing:3px;color:var(--wh-muted)}'
-+'.wh-msg{font-size:27px;line-height:1.55;font-weight:600;margin:46px 8px 10px;min-height:84px}'
-+'.wh-sign{text-align:right;color:var(--wh-muted);font-size:13.5px;margin-right:8px}'
-+'.wh-write{display:block;width:100%;border:0;border-radius:100px;padding:16px;font-size:16px;font-weight:700;background:var(--wh-stamp);color:#fff8ec;min-height:52px;font-family:inherit;letter-spacing:2px}'
-+'.wh-stamps{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}'
-+'.wh-stamps button{border:2px dashed var(--wh-line);background:var(--wh-paper);color:var(--wh-ink);padding:10px 14px;font-size:14px;font-family:inherit;min-height:44px;transform:rotate(-1deg)}'
-+'.wh-stamps button:nth-child(even){transform:rotate(1.2deg)}'
-+'.wh-h{font-size:14px;letter-spacing:3px;color:var(--wh-muted);margin:26px 2px 12px}'
-+'.wh-old{background:var(--wh-paper);border-radius:5px;padding:18px 20px;margin:0 4px 14px;box-shadow:0 6px 18px rgba(90,55,20,.14);position:relative}'
-+'.wh-old:nth-child(odd){transform:rotate(.7deg)}.wh-old:nth-child(even){transform:rotate(-.7deg)}'
-+'.wh-old p{margin:0;font-size:16.5px;line-height:1.65}.wh-old small{display:block;color:var(--wh-muted);font-size:12px;margin-top:8px;text-align:right}'
-+'.wh-note{color:var(--wh-muted);font-size:13.5px;line-height:1.8;padding:4px}'
-+'.wh-err{background:#fbe9e4;color:#8c3524;border-radius:8px;padding:13px 16px;font-size:13.5px;margin-bottom:16px;line-height:1.6}'
-+'@media(prefers-color-scheme:dark){.wh-err{background:#3a2019;color:#f0b9a8}}'
-+'</style>';
-const PRESETS=["想你了","吃饭了吗","早点休息","今天也辛苦啦","晚安","抱抱"];
-function postmark(iso){
-  const d=iso?new Date(iso):new Date();
-  return (d.getMonth()+1)+"月"+d.getDate()+"日<br>WHISPER<br>寄出";
-}
-async function render(ctx,notice,noticeIsErr){
-  const c=cfg();
-  if(!configured(c)){
-    return CSS+'<div class="wh"><div class="wh-card-main"><div class="wh-stamp">WHISPER<br>✉</div>'
-      +'<div class="wh-postmark">'+postmark()+'</div><div class="wh-from">明信片 · 待寄出</div>'
-      +'<div class="wh-msg">先完成配对，<br>这张明信片才能寄到 TA 的桌面。</div>'
-      +'<div class="wh-sign">— Whisper</div></div>'
-      +'<button class="wh-write" data-app-action="setup">开始设置</button>'
-      +'<p class="wh-note">原理：两人共用一个私有 GitHub 仓库，各写自己的留言文件，对方小组件读取。留言不在公开仓库，令牌只存在各自手机的 Keychain 里。</p></div>';
+// INAL Whisper 2.0.0 — Horizon / Paper. No remote UI, no third-party resources.
+  const KEY="whisper.v2.config";
+  const validRepo=x=>typeof x==="string"&&/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(x)&&!x.split("/").some(s=>s==="."||s==="..");
+  const validWho=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,32}$/.test(x);
+  function validConfig(c){return !!(c&&validRepo(c.repo)&&validWho(c.me)&&validWho(c.partner)&&c.me!==c.partner&&typeof c.token==="string"&&c.token.length>0&&c.token.length<1024&&!/\s/.test(c.token));}
+  function getConfig(){try{const c=JSON.parse(Keychain.get(KEY));return validConfig(c)?c:null;}catch(_){return null;}}
+  function legacyConfig(){const get=k=>Keychain.contains(k)?Keychain.get(k):"";const c={repo:get("whisper.repo"),me:get("whisper.me"),partner:get("whisper.partner"),token:get("whisper.token")};return validConfig(c)?c:null;}
+  const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  function safeJSON(v){return JSON.stringify(v).replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026").replace(/\u2028/g,"\\u2028").replace(/\u2029/g,"\\u2029");}
+  function cleanText(t){if(typeof t!=="string")throw Error("留言格式无效");t=t.trim();if(!t||Array.from(t).length>200)throw Error("请输入 1–200 字");return t;}
+  function validateNotes(v,who){if(!v||!Array.isArray(v.notes))throw Error("远端信件格式异常，未覆盖原文件");const ids=new Set();for(const n of v.notes){if(!n||typeof n.id!=="string"||!n.id||n.id.length>160||ids.has(n.id)||typeof n.text!=="string"||!n.text.trim()||Array.from(n.text).length>200||typeof n.time!=="string"||!Number.isFinite(Date.parse(n.time))||n.from!==who)throw Error("远端信件格式异常，未覆盖原文件");ids.add(n.id);}return v.notes;}
+  function scope(c){return c.repo.toLowerCase()+"|"+c.me+"|"+c.partner;}
+  function file(ctx,c,who){return FileManager.local().joinPath(ctx.dataDir,"cache-"+scope(c).replace(/[^a-zA-Z0-9_.-]/g,x=>"~"+x.charCodeAt(0).toString(16)+"~")+"-"+who+".json");}
+  function cacheSide(ctx,c,who){const fm=FileManager.local(),p=file(ctx,c,who);for(const q of [p,p+".bak"]){try{if(fm.fileExists(q)){const x=JSON.parse(fm.readString(q));if(x.scope===scope(c))return{notes:validateNotes(x,who),synced:x.synced};}}catch(_){}}return{notes:[],synced:null};}
+  function cache(ctx,c){return{mine:cacheSide(ctx,c,c.me).notes,theirs:cacheSide(ctx,c,c.partner).notes};}
+  function saveSide(ctx,c,who,notes){validateNotes({notes},who);const fm=FileManager.local(),p=file(ctx,c,who),t=p+".tmp",b=p+".bak",s=JSON.stringify({scope:scope(c),notes,synced:new Date().toISOString()});fm.writeString(t,s);if(fm.readString(t)!==s)throw Error("缓存校验失败");if(fm.fileExists(p)){if(fm.fileExists(b))fm.remove(b);fm.copy(p,b);fm.remove(p);}try{fm.move(t,p);}catch(e){if(!fm.fileExists(p)&&fm.fileExists(b))fm.copy(b,p);throw e;}}
+  const pendingKey=c=>"whisper.v2.pending."+scope(c);
+  function getPending(c){if(!c)return null;try{const d=JSON.parse(Keychain.get(pendingKey(c)));return d&&typeof d.id==="string"&&typeof d.text==="string"&&typeof d.time==="string"?d:null;}catch(_){return null;}}
+  function clearPending(c){const k=pendingKey(c);if(Keychain.contains(k))Keychain.remove(k);}
+  function newId(){if(typeof UUID!=="undefined"&&typeof UUID.string==="function")return UUID.string();return "w"+Date.now()+"-"+Math.random().toString(36).slice(2,14);}
+  const notePath=who=>"/contents/whisper/"+who+".json";
+  async function req(c,method,path,body,timeout=6){if(!validConfig(c))throw Error("请先完成配对");const r=new Request("https://api.github.com/repos/"+c.repo+path);r.method=method;r.timeoutInterval=timeout;r.headers={Authorization:"Bearer "+c.token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"};if(body)r.body=JSON.stringify(body);let raw;try{raw=await r.loadString();}catch(_){throw Error("网络连接失败，保留草稿");}const status=r.response.statusCode;if(status<200||status>=300){const e=Error("GitHub "+status);e.status=status;throw e;}try{return JSON.parse(raw);}catch(_){throw Error("GitHub 返回异常");}}
+  async function verify(c,write=false,timeout=6){const x=await req(c,"GET","",null,timeout);if(x.private!==true||x.visibility==="public")throw Error("只能连接私有仓库");if(write&&x.permissions&&x.permissions.push!==true)throw Error("账号没有仓库写入权限");return x;}
+  async function readNotes(c,who,timeout=6){if(!validWho(who))throw Error("身份无效");let f;try{f=await req(c,"GET",notePath(who),null,timeout);}catch(e){if(e.status===404)return{notes:[],sha:null,missing:true};throw e;}if(!f||f.type!=="file"||typeof f.sha!=="string"||typeof f.content!=="string"||f.encoding!=="base64")throw Error("信件文件无法读取");let v;try{v=JSON.parse(Data.fromBase64String(f.content.replace(/\s/g,"")).toRawString());}catch(_){throw Error("远端信件损坏，未覆盖原文件");}return{notes:validateNotes(v,who),sha:f.sha,missing:false};}
+  function keep(old,r){if(r.missing&&old.length)throw Error("远端信件文件缺失，保留缓存");return r.notes;}
+  function sorted(x){return [...x.mine.map(n=>({...n,sent:true})),...x.theirs.map(n=>({...n,sent:false}))].sort((a,b)=>Date.parse(b.time)-Date.parse(a.time)||String(b.id).localeCompare(String(a.id)));}
+  function latest(x){return sorted(x).find(n=>!n.sent)||null;}
+  async function sync(ctx,c,timeout=4){await verify(c,false,timeout);const [a,b]=await Promise.all([readNotes(c,c.me,timeout),readNotes(c,c.partner,timeout)]);const old=cache(ctx,c),mine=keep(old.mine,a),theirs=keep(old.theirs,b);saveSide(ctx,c,c.me,mine);saveSide(ctx,c,c.partner,theirs);return{mine,theirs};}
+  async function send(ctx,c,t){t=cleanText(t);if(!c)throw Error("请先完成配对");const prior=getPending(c);if(prior&&prior.text!==t)throw Error("上次寄信结果尚未确认，请先用原文重试");const d=prior||{id:newId(),text:t,time:new Date().toISOString()};Keychain.set(pendingKey(c),JSON.stringify(d));await verify(c,true);
+    for(let attempt=0;attempt<3;attempt++){const cur=await readNotes(c,c.me),old=cacheSide(ctx,c,c.me).notes;keep(old,cur);const match=cur.notes.find(n=>n.id===d.id);if(match&&match.text!==t)throw Error("信件编号冲突");const notes=match?cur.notes:[{...d,from:c.me},...cur.notes];if(!match){const base64=Data.fromString(JSON.stringify({notes},null,2)).toBase64String();if(base64.length>1200000)throw Error("信件文件接近读取上限，需备份后扩展存储");const body={message:"Whisper: append letter",content:base64};if(cur.sha)body.sha=cur.sha;try{const result=await req(c,"PUT",notePath(c.me),body);if(!result||!result.content||!result.content.sha)throw Error("上传结果未知，重试将校验是否已寄出");}catch(e){if((e.status===409||e.status===422)&&attempt<2)continue;throw e;}}
+      let warning=null;try{saveSide(ctx,c,c.me,notes);}catch(_){warning="已寄出，本地缓存待同步";}clearPending(c);return{status:"sent",id:d.id,warning};
+    }throw Error("写入冲突，请重试");
   }
-  let partner={notes:[]},mine={notes:[]},err="";
-  try{partner=await readNotes(c,c.partner);}catch(e){err="TA 的明信片没取到："+e.message+"（检查网络或令牌）";}
-  try{mine=await readNotes(c,c.me);}catch(e){if(!err)err="我的记录没取到："+e.message;}
-  const latest=partner.notes[0];
-  const history=[...partner.notes.map(n=>({...n,who:c.partner})),...mine.notes.map(n=>({...n,who:c.me}))]
-    .sort((a,b)=>new Date(b.time)-new Date(a.time)).slice(0,20);
-  return CSS+'<div class="wh">'
-    +'<div class="wh-card-main"><div class="wh-stamp">WHISPER<br>✉</div>'
-    +'<div class="wh-postmark">'+postmark(latest&&latest.time)+'</div>'
-    +'<div class="wh-from">TA 寄来的明信片</div>'
-    +'<div class="wh-msg">'+esc(latest?latest.text:"还没有收到明信片")+'</div>'
-    +'<div class="wh-sign">'+esc(latest?"— TA · "+ago(latest.time):"等 TA 写下第一句")+'</div></div>'
-    +(notice?(noticeIsErr?'<div class="wh-err">'+esc(notice)+'</div>':'<div class="wh-err" style="background:var(--wh-paper);color:var(--wh-ink)">'+esc(notice)+'</div>'):"")
-    +(err?'<div class="wh-err">'+esc(err)+'</div>':"")
-    +'<button class="wh-write" data-app-action="compose">写一张明信片给 TA</button>'
-    +'<div class="wh-stamps">'+PRESETS.map((p,i)=>'<button data-app-action="preset-'+i+'">'+esc(p)+'</button>').join("")+'</div>'
-    +'<div class="wh-h">往 来 明 信 片</div>'
-    +(history.length?history.map(n=>'<div class="wh-old"><p>'+esc(n.text)+'</p><small>'+esc(n.who===c.me?"我寄出":"TA 寄来")+" · "+esc(ago(n.time))+'</small></div>').join("")
-      :'<p class="wh-note">还没有往来记录，第一张明信片由你寄出。</p>')
-    +'</div>';
-}
-async function compose(ctx){
-  const a=new Alert();a.title="Whisper";a.message="写给 TA 的话会出现在 TA 的桌面小组件上";
-  a.addTextField("想说什么…");a.addAction("发送");a.addCancelAction("取消");
-  if(await a.presentAlert()!==0)return"";
-  const text=a.textFieldValue(0).trim();if(!text)return"";
-  if(text.length>200)return"太长了，明信片最多 200 字。";
-  await sendNote(cfg(),text);return"已发送，TA 的小组件刷新后就能看到。";
-}
-async function setup(ctx){
-  const fields=[["whisper.repo","私有仓库，如 ingnatiusIN/whisper-notes"],["whisper.me","我的代号，如 in"],
-    ["whisper.partner","TA 的代号，如 her"],["whisper.token","GitHub 细粒度令牌（仅该仓库 Contents 读写）"]];
-  for(const[key,label]of fields){
-    const a=new Alert();a.title="Whisper 设置";
-    const isToken=key==="whisper.token",has=Keychain.contains(key);
-    a.message=label+(isToken&&has?"（已保存，留空保持不变）":"");
-    if(isToken)a.addSecureTextField(label,"");
-    else a.addTextField(label,has?Keychain.get(key):"");
-    a.addAction("保存");a.addCancelAction("取消");
-    if(await a.presentAlert()!==0)return"设置已取消。";
-    const v=a.textFieldValue(0).trim();if(!v)continue;
-    if(key==="whisper.repo"&&!/^[\w.-]+\/[\w.-]+$/.test(v))return"仓库格式不对，应为 owner/repo，未保存这一项。";
-    if((key==="whisper.me"||key==="whisper.partner")&&!/^[\w-]+$/.test(v))return"代号只能用字母、数字、下划线和连字符，未保存这一项。";
-    Keychain.set(key,v);
+  async function setup(ctx){const old=getConfig()||legacyConfig(),a=new Alert();a.title="建立连接";a.message="两人使用同一私有仓库，身份互换。令牌仅存本机。原有身份请勿改名，以保留历史。";a.addTextField("owner/repository",old?old.repo:"");a.addTextField("我的代号",old?old.me:"a");a.addTextField("TA 的代号",old?old.partner:"b");a.addSecureTextField(old?"令牌（同仓库留空保留）":"独立访问令牌","");a.addAction("验证连接");a.addCancelAction("取消");if(await a.presentAlert()!==0)return false;
+    const repo=a.textFieldValue(0).trim(),me=a.textFieldValue(1).trim(),partner=a.textFieldValue(2).trim(),token=a.textFieldValue(3).trim()||(old&&old.repo.toLowerCase()===repo.toLowerCase()?old.token:""),c={repo,me,partner,token};if(!validConfig(c))throw Error("配置无效，两个身份必须不同");await verify(c,true);const [a1,b1]=await Promise.all([readNotes(c,c.me),readNotes(c,c.partner)]),prev=cache(ctx,c);const mine=keep(prev.mine,a1),theirs=keep(prev.theirs,b1);saveSide(ctx,c,c.me,mine);saveSide(ctx,c,c.partner,theirs);Keychain.set(KEY,JSON.stringify(c));return true;
   }
-  return"设置完成。";
-}
-async function run(ctx){
-  const c=cfg();
-  if(!configured(c)){await setup(ctx);return;}
-  const notice=await compose(ctx);
-  if(notice){const a=new Alert();a.title="Whisper";a.message=notice;a.addAction("好");await a.presentAlert();}
-}
-run.inline=async function(ctx,action){
-  let notice="",isErr=false;
-  try{
-    if(action==="compose")notice=await compose(ctx);
-    else if(action==="setup")notice=await setup(ctx);
-    else if(action.startsWith("preset-")){
-      const p=PRESETS[parseInt(action.slice(7),10)];
-      if(p){await sendNote(cfg(),p);notice="已发送「"+p+"」。";}
-    }
-    else if(action!=="show")throw Error("未知操作");
-  }catch(e){notice="没寄出去："+e.message+"（检查网络或令牌）";isErr=true;}
-  return render(ctx,notice,isErr);
-};
-module.exports=run;
+  function decodeHex(s){if(!/^[0-9a-f]+$/.test(s)||s.length%2||s.length>1600)throw Error("留言编码无效");let u="";for(let i=0;i<s.length;i+=2)u+="%"+s.slice(i,i+2);try{return decodeURIComponent(u);}catch(_){throw Error("留言编码无效");}}
+  const CSS="<style>:root:has(.wh-paper),body:has(.wh-paper){margin:0!important;background:#F6F5F1!important;overflow:hidden!important}\n#main[data-inline]:has(.wh-paper){padding:0!important;transform:none!important;transition:none!important;overflow:hidden!important;height:100dvh!important}\n#main[data-inline]:has(.wh-paper)>.screen{padding:0!important;margin:0!important;max-width:none!important}\n#main[data-inline]:has(.wh-paper) .titlebar{display:none!important}\n.wh-paper{--paper:#F6F5F1;--sheet:#EDECE7;--ink:#292927;--muted:#77766F;--line:#B9B8B1;--env:#D9D6CE;position:fixed;inset:0;z-index:5;width:100%;height:100dvh;overflow:hidden;background:var(--paper);color:var(--ink);font:400 16px -apple-system,BlinkMacSystemFont,\"PingFang SC\",sans-serif;box-sizing:border-box;display:flex;flex-direction:column;padding-top:max(100px,calc(env(safe-area-inset-top,0px) + 44px));padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}\n.wh-paper *{box-sizing:border-box}.wh-paper [hidden]{display:none!important}.wh-paper button{border:0;background:transparent;color:var(--muted);font:inherit;min-height:44px;min-width:44px;padding:0;cursor:pointer}.wh-paper button:disabled{opacity:.25}.wh-glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 70% 35%,#fff9 0%,transparent 65%);opacity:.2;animation:wh-breathe 14s ease-in-out infinite alternate;will-change:opacity}.wh-top{position:relative;margin:0!important;padding:0 30px;display:flex;align-items:center;justify-content:space-between;height:44px;flex:none;color:var(--muted);font-size:13px;letter-spacing:2px}.wh-top div{display:flex}.wh-top button{font-size:19px}.wh-paper #wh-reader{position:relative;flex:1;min-height:0;padding:24px 30px 44px!important;margin:0!important;display:flex;flex-direction:column;justify-content:center;touch-action:pan-y;overflow:hidden;background:none}.wh-paper #wh-message{font-size:clamp(24px,7vw,38px);font-weight:400;line-height:1.52;letter-spacing:-.025em;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:72%;overscroll-behavior:contain}.wh-paper #wh-meta{font-size:12px;color:var(--muted);margin:18px 0 0;line-height:1.6}.wh-paper #wh-reader[data-sent=yes]{text-align:right}.wh-pages{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:6px;color:var(--muted);font-size:11px}.wh-pages button{font-size:22px;opacity:.7}\n.wh-paper #wh-sheet{position:relative;z-index:2;flex:0 0 max(19%,132px);min-height:0;background:var(--sheet);display:flex;flex-direction:column;padding:0 30px max(46px,env(safe-area-inset-bottom,0px));transition:flex-basis .35s cubic-bezier(.25,.75,.25,1);overflow:hidden}\n.wh-paper #wh-handle{height:44px;flex:none;display:flex;align-items:center;justify-content:center;touch-action:none;width:100%;min-height:44px}.wh-paper #wh-handle i{width:33px;height:3px;border-radius:4px;background:var(--line)}.wh-paper #wh-open{text-align:left;font-size:22px;font-weight:400;color:var(--muted);flex:1;min-height:0}.wh-paper #wh-input{display:none;width:100%;resize:none;background:none;border:0;outline:0;color:var(--ink);font:400 clamp(24px,7vw,34px)/1.5 -apple-system,\"PingFang SC\",sans-serif;letter-spacing:-.025em;flex:1;min-height:0;padding:12px 0;overflow:auto;overscroll-behavior:contain}.wh-paper #wh-input::placeholder{color:var(--muted);opacity:.8}.wh-writefoot{display:none;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:11px}.wh-paper[data-mode=write] #wh-sheet{flex-basis:calc(100% - 44px)}.wh-paper[data-mode=write] #wh-reader{visibility:hidden;flex:0;padding:0!important}.wh-paper[data-mode=write] #wh-open{display:none}.wh-paper[data-mode=write] #wh-input{display:block}.wh-paper[data-mode=write] .wh-writefoot{display:flex}.wh-paper.keyboard{padding-top:max(72px,env(safe-area-inset-top,0px))}.wh-paper.keyboard #wh-sheet{padding-bottom:8px;transition:none}.wh-paper.keyboard .wh-top{height:36px}\n.wh-paper #wh-mail{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;z-index:4}.wh-paper #wh-envelope{position:relative;width:min(68vw,280px);height:160px;perspective:800px}.wh-envelope-back{position:absolute;inset:0;background:var(--env);border-radius:4px}.wh-paper #wh-letter{position:absolute;left:8%;right:8%;top:8%;height:150px;padding:16px;background:var(--paper);border-radius:3px;box-shadow:0 1px 10px #0000000c;white-space:pre-wrap;overflow:hidden;font-size:15px;line-height:1.5;transform:translateY(-110px)}.wh-envelope-front{position:absolute;inset:0;background:var(--sheet);clip-path:polygon(0 0,50% 55%,100% 0,100% 100%,0 100%);border:1px solid var(--env);border-radius:4px}.wh-paper #wh-flap{position:absolute;top:0;left:0;right:0;height:88px;background:var(--env);clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top;transform:rotateX(180deg)}.wh-paper.fly #wh-mail{transform:translateY(-110vh) scale(.6);opacity:0!important;transition:transform .72s cubic-bezier(.32,.6,.4,1),opacity .72s}.wh-paper #wh-notice{position:absolute;z-index:6;bottom:max(36px,env(safe-area-inset-bottom,0px));left:30px;right:30px;font-size:12px;line-height:1.4;margin:0;text-align:center;color:var(--muted);pointer-events:none}.wh-paper #wh-notice:empty{display:none}.wh-paper.keyboard #wh-notice{bottom:0}.wh-back{position:absolute;top:max(52px,env(safe-area-inset-top,0px));left:12px;z-index:7;font-size:24px!important}.wh-paper.busy{pointer-events:none}.wh-paper.wh-setup{justify-content:center;padding:90px 30px}.wh-setup-inner h1{font-size:34px;font-weight:450;margin:20px 0}.wh-setup-inner p{font-size:14px;color:var(--muted);line-height:1.65}.wh-setup-inner button:not(.wh-back){margin:26px 0 12px;background:var(--ink);color:var(--paper);padding:0 22px;border-radius:8px}.wh-setup-inner .wh-back{font-size:14px!important}\n@keyframes wh-breathe{from{opacity:.12}to{opacity:.38}}\n@media(prefers-color-scheme:dark){:root:has(.wh-paper),body:has(.wh-paper){background:#222220!important}.wh-paper{--paper:#222220;--sheet:#2C2C29;--ink:#EDECE7;--muted:#ADACA5;--line:#64635E;--env:#484742}.wh-glow{background:radial-gradient(ellipse at 70% 35%,#ffffff10,transparent 65%)}}\n@media(prefers-reduced-motion:reduce){.wh-paper *{animation:none!important;transition:none!important}.wh-paper.fly #wh-mail{opacity:0!important}}</style>";
+  function client(){
+    const root=document.querySelector(".wh-paper:not(.wh-setup)");if(!root)return;
+    const $=id=>root.querySelector("#"+id),m=JSON.parse($("wh-data").textContent),letters=m.letters||[],reader=$("wh-reader"),sheet=$("wh-sheet"),handle=$("wh-handle"),input=$("wh-input"),paper=$("wh-letter"),mail=$("wh-mail"),flap=$("wh-flap"),env=$("wh-envelope"),notice=$("wh-notice");
+    let index=Math.max(0,m.initial),mode="read",active=null,busy=false,p=0,baseline=0,kb=false,ignoreClick=0;
+    const storageKey="whisper-draft-"+m.scope;
+    function draftGet(){try{return localStorage.getItem(storageKey)||"";}catch(_){return"";}}
+    function draftPut(v){try{if(v)localStorage.setItem(storageKey,v);else localStorage.removeItem(storageKey);}catch(_){}}
+    function call(action){if(busy)return;busy=true;root.classList.add("busy");const b=document.createElement("button");b.hidden=true;b.setAttribute("data-app-action",action);root.appendChild(b);b.click();}
+    function setMode(v){mode=v;root.dataset.mode=v;if(v==="read")input.blur();$("wh-hint").textContent=v==="write"?"收起键盘后，上滑寄出":"向上滑动书写";}
+    function draw(){const n=letters[index];$("wh-message").textContent=n?n.text:"等 TA 写下第一句话。";$("wh-meta").textContent=n?(n.sent?"寄出":"收到")+" · "+new Date(n.time).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}):" ";reader.dataset.sent=n&&n.sent?"yes":"no";$("wh-page").textContent=letters.length?(index+1)+" / "+letters.length:"";$("wh-prev").disabled=index>=letters.length-1;$("wh-next").disabled=index<=0;}
+    function go(d){if(letters.length){index=Math.max(0,Math.min(letters.length-1,index+d));draw();}}
+    function resize(){const v=window.visualViewport,h=v?v.height:window.innerHeight;if(document.activeElement!==input)baseline=Math.max(baseline,h);if(!baseline)baseline=h;kb=document.activeElement===input||baseline-h>100;root.style.height=h+"px";root.style.top=(v?v.offsetTop:0)+"px";root.classList.toggle("keyboard",kb);}
+    if(window.visualViewport){visualViewport.addEventListener("resize",resize);visualViewport.addEventListener("scroll",resize);}window.addEventListener("resize",resize);input.addEventListener("focus",resize);input.addEventListener("blur",()=>setTimeout(resize,80));resize();
+    function update(v){p=Math.max(0,Math.min(1,v));mail.style.opacity=String(Math.min(1,p*5));paper.style.transform="translateY("+(-110+Math.min(1,Math.max(0,(p-.23)/.42))*115)+"px) scale("+(1-.1*p)+")";flap.style.transform="rotateX("+(180*(1-Math.min(1,Math.max(0,(p-.65)/.20))))+"deg)";env.style.transform="translateY("+((1-p)*36)+"px)";sheet.style.opacity=String(1-Math.min(.98,p*1.7));}
+    function reset(){p=0;root.classList.remove("mailing");mail.style.opacity="0";sheet.style.opacity="";sheet.style.transform="";reader.style.transform="";active=null;}
+    function encode(t){return Array.from(new TextEncoder().encode(t),b=>b.toString(16).padStart(2,"0")).join("");}
+    function submit(){if(busy||kb)return;const t=input.value.trim();if(!t||Array.from(t).length>200){notice.textContent="请输入 1–200 字";reset();return;}draftPut(t);input.blur();root.classList.add("mailing");paper.textContent=t;update(1);notice.textContent="寄出中…";call("send-"+encode(t));}
+    function start(e,area){if(busy||e.button!==0||active||e.target.closest("textarea,button[data-app-action],.wh-pages"))return;if(area==="sheet"&&mode==="write"&&kb){input.blur();return;}active={id:e.pointerId,x:e.clientX,y:e.clientY,area,dir:null};try{e.currentTarget.setPointerCapture(e.pointerId);}catch(_){}}
+    function move(e){if(!active||active.id!==e.pointerId||busy)return;const dx=e.clientX-active.x,dy=e.clientY-active.y;if(!active.dir&&Math.max(Math.abs(dx),Math.abs(dy))>9)active.dir=Math.abs(dx)>Math.abs(dy)?"x":"y";if(active.area==="reader"&&active.dir==="x"&&mode==="read"){reader.style.transform="translateX("+Math.max(-120,Math.min(120,dx*.45))+"px)";return;}if(active.area==="sheet"&&active.dir==="y"){if(mode==="read"&&dy<0)sheet.style.transform="translateY("+Math.max(-160,dy*.65)+"px)";else if(mode==="write"&&dy<0&&!kb){root.classList.add("mailing");paper.textContent=input.value;update(-dy/Math.min(280,root.clientHeight*.40));}else if(mode==="write"&&dy>0&&!kb)sheet.style.transform="translateY("+Math.min(160,dy*.55)+"px)";}}
+    function end(e){if(!active||e.pointerId!==active.id)return;const a=active,dx=e.clientX-a.x,dy=e.clientY-a.y;active=null;if(a.dir)ignoreClick=Date.now()+350;if(a.area==="reader"&&a.dir==="x"&&Math.abs(dx)>50&&mode==="read"){reset();if(a.x<=32&&dx>75){const b=root.querySelector("[data-command=home]");if(b&&!b.hidden)b.click();else go(-1);}else go(dx<0?1:-1);return;}if(a.area==="sheet"&&a.dir==="y"){if(mode==="read"&&dy<-48){reset();setMode("write");return;}if(mode==="write"&&dy>55&&!kb){reset();setMode("read");return;}if(mode==="write"&&p>=.85&&!kb){submit();return;}}reset();}
+    for(const [el,area] of [[reader,"reader"],[handle,"sheet"]]){el.addEventListener("pointerdown",e=>start(e,area));el.addEventListener("pointermove",move);el.addEventListener("pointerup",end);el.addEventListener("pointercancel",reset);el.addEventListener("lostpointercapture",()=>{if(active)reset();});}
+    handle.addEventListener("click",()=>{if(busy||Date.now()<ignoreClick)return;if(mode==="read")setMode("write");else if(kb)input.blur();});
+    $("wh-open").addEventListener("click",()=>{if(!busy)setMode("write");});$("wh-prev").addEventListener("click",()=>go(1));$("wh-next").addEventListener("click",()=>go(-1));$("wh-send-alt").addEventListener("click",()=>{if(kb)input.blur();else submit();});$("wh-close-write").addEventListener("click",()=>{input.blur();setMode("read");reset();});input.addEventListener("input",()=>draftPut(input.value));
+    if(m.sent)draftPut("");input.value=m.pending||draftGet();setMode(input.value?"write":"read");draw();
+    if(m.sent){root.classList.add("sent");mail.style.opacity="1";paper.textContent="";update(1);sheet.style.opacity="";requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.add("fly")));setTimeout(()=>{root.classList.remove("sent","fly");reset();notice.textContent=m.notice||"";},900);}
+    if(m.autoSync&&!input.value&&!m.sent)setTimeout(()=>{if(mode==="read"&&!busy&&index===m.initial&&!active)call("sync");},450);
+  }
+  function markup(ctx,o={}){const c=getConfig();if(!c)return CSS+'<div class="wh-paper wh-setup" data-no-edge-back><div class="wh-setup-inner"><p>Whisper</p><h1>建立连接。</h1><p>属于两个人的私人空间。</p><button data-app-action="setup">建立连接</button>'+(o.notice?'<p role="status">'+esc(o.notice)+'</p>':"")+'<p>使用私有 GitHub 仓库，令牌在原生安全输入中填写。</p><button class="wh-back" data-command="home" aria-label="返回 INAL">‹ 返回</button></div></div>';
+    const letters=sorted(cache(ctx,c)),first=letters.findIndex(n=>!n.sent),pending=getPending(c);const m={letters,initial:Math.max(0,first),scope:scope(c),pending:pending?pending.text:"",autoSync:!!o.autoSync,sent:!!o.sent,notice:o.notice||""};
+    return CSS+'<div class="wh-paper" data-mode="read" data-no-edge-back><div class="wh-glow"></div><div class="wh-top"><span>Whisper</span><div><button data-app-action="sync" aria-label="同步">↻</button><button data-app-action="setup" aria-label="设置">···</button></div></div><div id="wh-reader" data-sent="no" aria-label="留言"><div id="wh-message"></div><p id="wh-meta"></p><div class="wh-pages"><button id="wh-prev" aria-label="上一封">‹</button><span id="wh-page"></span><button id="wh-next" aria-label="下一封">›</button></div></div><section id="wh-sheet" aria-label="书写区"><button id="wh-handle" aria-label="拖动书写或寄出"><i></i></button><button id="wh-open">想对你说…</button><textarea id="wh-input" placeholder="想对你说…" maxlength="400" aria-label="留言"></textarea><div class="wh-writefoot"><button id="wh-close-write" aria-label="返回阅读">↓</button><span id="wh-hint"></span><button id="wh-send-alt" aria-label="寄出或收起键盘">↑</button></div></section><div id="wh-mail" aria-hidden="true"><div id="wh-envelope"><div class="wh-envelope-back"></div><div id="wh-letter"></div><div class="wh-envelope-front"></div><div id="wh-flap"></div></div></div><p id="wh-notice" role="status">'+esc(o.notice||"")+'</p><button class="wh-back" data-command="home" aria-label="返回 INAL">‹</button><script id="wh-data" type="application/json">'+safeJSON(m)+'</script></div><script>('+client.toString()+')();</script>';
+  }
+  async function handle(ctx,action){let o={};try{if(action==="show")o.autoSync=true;else if(action==="setup"){if(await setup(ctx))o.notice="连接成功 · 首次寄信确认写入权限";}else if(action==="sync"){const c=getConfig();if(!c)throw Error("请先完成配对");await sync(ctx,c);}else if(action.startsWith("send-")){const r=await send(ctx,getConfig(),decodeHex(action.slice(5)));o={sent:true,notice:r.warning||"已寄出"};}else throw Error("未知 Whisper 操作");}catch(e){o.notice=String(e.message||"操作失败").slice(0,160);}return markup(ctx,o);}
+  async function run(ctx){const web=new WebView();let closed=false,busy=false,queued=null,wake=null;web.shouldAllowRequest=r=>{const u=String(r.url||"");if(!u.startsWith("https://inal.invalid/whisper/"))return true;const m=/^https:\/\/inal\.invalid\/whisper\/([a-z0-9-]{1,1610})$/.exec(u);if(m&&!closed&&!busy){busy=true;if(wake){const f=wake;wake=null;f(m[1]);}else queued=m[1];}return false;};
+    const doc=h=>'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"></head><body style="margin:0">'+h+'<script>document.addEventListener("click",function(e){var b=e.target.closest("button[data-app-action]");if(b)location.href="https://inal.invalid/whisper/"+b.dataset.appAction;});document.querySelectorAll("[data-command=home]").forEach(function(b){b.hidden=true;});</script></body></html>';
+    await web.loadHTML(doc(markup(ctx,{autoSync:true})));const dismissed=web.present(true).then(()=>{closed=true;return null;});while(!closed){const a=await Promise.race([dismissed,queued?Promise.resolve(queued):new Promise(r=>wake=r)]);queued=null;if(!a||closed)return;const h=await handle(ctx,a);if(closed)return;await web.loadHTML(doc(h));busy=false;}
+  }
+  run.inline=handle;
+  run.action=async function(ctx,action,payload){const c=getConfig();if(action==="status")return{paired:!!c};if(!c)throw Error("请先完成配对");if(action==="sync"){const x=await sync(ctx,c);return{status:"synced",count:x.mine.length+x.theirs.length};}if(action==="send"){const t=typeof payload==="string"?payload:payload&&payload.text;return send(ctx,c,t);}throw Error("未知 Whisper Action");};
+  run.widget=async function(ctx,family){const w=new ListWidget(),col=(a,b)=>Color.dynamic(new Color(a),new Color(b)),bg=col("#F6F5F1","#222220"),ink=col("#292927","#EDECE7"),muted=col("#77766F","#ADACA5");w.backgroundColor=bg;w.setPadding(16,16,16,16);const c=getConfig();let n=null,offline=false;if(c){let x=cache(ctx,c);try{await verify(c,false,3);const r=await readNotes(c,c.partner,3);x.theirs=keep(cacheSide(ctx,c,c.partner).notes,r);try{saveSide(ctx,c,c.partner,x.theirs);}catch(_){}}catch(_){offline=true;}n=latest(x);}
+    w.addSpacer();const t=w.addText(n?n.text:c?"还没有收到留言":"先完成 Whisper 配对");t.font=Font.systemFont(family==="small"?21:25);t.textColor=ink;t.lineLimit=family==="small"?4:3;t.minimumScaleFactor=.58;w.addSpacer();const a=w.addText(n?new Date(n.time).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})+(offline?" · 离线":""):offline?"离线 · 等待同步":" ");a.font=Font.systemFont(11);a.textColor=muted;a.lineLimit=1;w.refreshAfterDate=new Date(Date.now()+15*60000);return w;
+  };
+  module.exports=run;
