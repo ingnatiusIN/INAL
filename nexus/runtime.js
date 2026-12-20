@@ -1,4 +1,4 @@
-// INAL Nexus v0.2.6 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.3.7 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -82,6 +82,24 @@ const bundledRegistry = {
     }
   ]
 };
+if(ctx.mode==="widget"||ctx.mode==="action"){
+  const match=ctx.mode==="widget"?/^widget\/([a-z0-9-]+)$/.exec(ctx.route):/^action\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(ctx.route);
+  if(!match)throw Error("入口参数无效");
+  const installed=read(statePath,{});
+  const id=match[1];
+  if(!Object.prototype.hasOwnProperty.call(installed,id))throw Error("应用尚未安装");
+  const a=validate(installed[id].current);
+  if(a.id!==id)throw Error("应用 ID 不匹配");
+  const run=importModule(modulePath(a));
+  if(typeof run!=="function")throw Error("应用入口无效");
+  const handler=ctx.mode==="widget"?run.widget:run.action;
+  if(typeof handler!=="function")throw Error("应用尚未支持此入口");
+  const dir=fm.joinPath(data,id);
+  if(!fm.fileExists(dir))fm.createDirectory(dir,true);
+  const appCtx={id,version:a.version,dataDir:dir};
+  if(ctx.mode==="widget")return await handler(appCtx,ctx.widgetFamily);
+  return await handler(appCtx,match[2],ctx.payload);
+}
 let registry = read(cachePath, bundledRegistry);
 // Fill older cached metadata only for exactly the same pinned version.
 registry.apps = registry.apps.map(a => Object.assign({},bundledRegistry.apps.find(b=>b.id===a.id&&b.commit===a.commit)||{},a));
