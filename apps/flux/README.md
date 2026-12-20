@@ -1,4 +1,4 @@
-# Flux 2.0.0
+# Flux 2.0.1
 轻量银行流水看板。Origin 0.2.0 / Nexus 0.3.7，无额外脚本。
 
 ## 接入
@@ -14,3 +14,5 @@ schema 1、ledger.json 路径不变，旧 ui.json 不动，新 ui-v2.json 保存
 
 ## 验证
 node tests/flux-smoke.js 为合成数据模拟；发布前验证固定 commit 和实际字节数。新版 UI、手势、原生绘图、真实短信仍待 iPhone 测试；回滚不回滚账本，旧版本统计口径不同。
+
+2.0.1 修复全历史旧记录范围、整数分格式及独立 WebView 非命令请求放行；node tests/flux-integration.js 可模拟真实 Origin/Nexus 对 Flux 的字典、JSON、读取及组件调用。新增独立指针与兼容绘图模拟，仍不代替真机。
