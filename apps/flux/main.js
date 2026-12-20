@@ -1,214 +1,46 @@
-// INAL Flux 1.1 — personal finance: balance, daily flow chart, category analysis, ledger.
-// Design references (information architecture only, no code copied):
-//  - Actual Budget (actualbudget/actual, MIT): account balance first, budget-vs-actual bars.
-//  - Firefly III (firefly-iii/firefly-iii, AGPL-3.0): category breakdown + transaction list.
-//  - Maybe (maybe-finance/maybe, AGPL-3.0): net-worth hero number, clean daily chart.
-// Data: data/flux/ledger.json {dataVersion, transactions:[{id,time,account,type,amountCents,balanceCents,detail,category,source}]}
-// Amounts are integer cents. type: "expense" | "income". Import via 招行导入 script or manual entry.
-const CATEGORIES = ["餐饮","交通","购物","娱乐","学习","生活","医疗","收入","其他"];
-function esc(v){return String(v==null?"":v).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
-function fmt(cents){const s=cents<0?"-":"";const a=Math.abs(cents);return s+"¥"+Math.floor(a/100).toLocaleString("en-US")+"."+String(a%100).padStart(2,"0");}
-function fmtShort(cents){const v=cents/100,a=Math.abs(v);return (v<0?"-":"")+"¥"+(a>=1000?(a/1000).toFixed(1)+"k":Math.round(a));}
-function dayKey(t){const d=new Date(t);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
-function loadLedger(ctx){
-  const fm=FileManager.local(),path=fm.joinPath(ctx.dataDir,"ledger.json");
-  if(!fm.fileExists(path)){if(fm.fileExists(path+".bak"))return validImportLedger(JSON.parse(fm.readString(path+".bak")));if(fm.fileExists(path+".tmp"))throw Error("账本需恢复");return{dataVersion:1,transactions:[]};}
-  try{const d=JSON.parse(fm.readString(path));if(!Array.isArray(d.transactions))throw 0;return d;}
-  catch(e){const bak=path+".bak";if(fm.fileExists(bak))return JSON.parse(fm.readString(bak));throw Error("账本数据损坏，已保留原文件");}
+// INAL Flux 2.0 — local bank ledger, schema 1 retained.
+const DAY=86400000,ZONE=28800000;
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function fmt(c){if(c==null)return "—";return(c<0?"−":"")+"¥"+(Math.abs(c)/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function day(t){return Math.floor((new Date(t).getTime()+ZONE)/DAY);}
+function dateKey(d){return new Date(d*DAY).toISOString().slice(0,10);}
+function monthKey(d){return dateKey(d).slice(0,7);}
+function monthStart(k){const[y,m]=k.split("-").map(Number);return Date.UTC(y,m-1,1)/DAY;}
+function shiftMonth(k,n){const[y,m]=k.split("-").map(Number);return new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7);}
+function stamp(t){return new Date(new Date(t).getTime()+ZONE).toISOString().slice(0,16).replace("T"," ");}
+function add(a,b){const v=a+b;if(!Number.isSafeInteger(v))throw Error("金额超出安全范围");return v;}
+function validLedger(l){
+ if(!l||l.dataVersion!==1||!Array.isArray(l.transactions))throw Error("账本格式异常");
+ for(const t of l.transactions)if(!t||typeof t.id!=="string"||typeof t.time!=="string"||!Number.isFinite(Date.parse(t.time))||!["expense","income"].includes(t.type)||!Number.isSafeInteger(t.amountCents)||t.amountCents<0||(t.balanceCents!=null&&!Number.isSafeInteger(t.balanceCents)))throw Error("账本含无效记录");
+ return l;
 }
-function saveLedger(ctx,ledger){
-  const fm=FileManager.local(),path=fm.joinPath(ctx.dataDir,"ledger.json"),tmp=path+".tmp",bak=path+".bak";
-  fm.writeString(tmp,JSON.stringify(ledger,null,2));JSON.parse(fm.readString(tmp));
-  if(fm.fileExists(path)){if(fm.fileExists(bak))fm.remove(bak);fm.copy(path,bak);fm.remove(path);}
-  fm.move(tmp,path);
-}
-function loadUI(ctx){const fm=FileManager.local(),p=fm.joinPath(ctx.dataDir,"ui.json");
-  try{return fm.fileExists(p)?JSON.parse(fm.readString(p)):{tab:"overview",range:30};}catch(e){return{tab:"overview",range:30};}}
-function saveUI(ctx,ui){FileManager.local().writeString(FileManager.local().joinPath(ctx.dataDir,"ui.json"),JSON.stringify(ui));}
-function categorize(detail,type){
-  if(type==="income")return"收入";
-  const rules=[["餐饮",/餐|饭|食|咖啡|奶茶|外卖|食堂|美团|饿了么/],["交通",/地铁|公交|打车|滴滴|高铁|火车|机票|加油/],
-  ["购物",/淘宝|京东|拼多多|超市|商场|闲鱼/],["娱乐",/电影|游戏|音乐|视频|会员|演出/],
-  ["学习",/书|课|培训|考试|文具/],["医疗",/药|医院|诊所/],["生活",/话费|水电|房租|物业|理发/]];
-  for(const[c,re]of rules)if(re.test(detail||""))return c;
-  return"其他";
-}
-function stats(ledger,rangeDays){
-  const now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),now.getDate()-rangeDays+1);
-  const monthStart=new Date(now.getFullYear(),now.getMonth(),1);
-  let balance=null,balanceTime=0,monthIn=0,monthOut=0,rangeOut=0,rangeIn=0,todayOut=0,maxTx=null;
-  const todayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate());
-  const daily=new Map(),cats=new Map();
-  for(let i=0;i<rangeDays;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);daily.set(dayKey(d),0);}
-  const txs=[...ledger.transactions].sort((a,b)=>new Date(b.time)-new Date(a.time));
-  for(const t of txs){
-    const when=new Date(t.time);
-    if(isNaN(when)||when>now)continue;
-    if(t.balanceCents!=null&&when.getTime()>=balanceTime){balance=t.balanceCents;balanceTime=when.getTime();}
-    if(when>=monthStart){if(t.type==="income")monthIn+=t.amountCents;else monthOut+=t.amountCents;}
-    if(when>=todayStart&&t.type!=="income")todayOut+=t.amountCents;
-    if(when>=start){
-      if(t.type==="income")rangeIn+=t.amountCents;else{rangeOut+=t.amountCents;
-        if(!maxTx||t.amountCents>maxTx.amountCents)maxTx=t;
-        const k=dayKey(when);if(daily.has(k))daily.set(k,daily.get(k)+t.amountCents);
-        const c=t.category||categorize(t.detail,t.type);cats.set(c,(cats.get(c)||0)+t.amountCents);}
-    }
+function storage(ctx){
+ const fm=FileManager.local(),p=fm.joinPath(ctx.dataDir,"ledger.json"),has=x=>fm.fileExists(x),read=x=>validLedger(JSON.parse(fm.readString(x)));
+ function load(){
+  if(has(p)){try{return{ledger:read(p),warning:has(p+".tmp")?"存在未完成写入，暂停导入":""};}catch(e){if(has(p+".bak"))return{ledger:read(p+".bak"),warning:"主账本异常，正在显示备份"};throw Error("账本不可读，原文件已保留");}}
+  if(has(p+".bak"))return{ledger:read(p+".bak"),warning:"主账本缺失，正在显示备份"};
+  if(has(p+".tmp"))throw Error("账本需恢复，暂存文件已保留");
+  return{ledger:{dataVersion:1,transactions:[]},warning:""};
+ }
+ function update(fn){
+  if(has(p+".tmp")||(!has(p)&&has(p+".bak")))throw Error("账本需恢复，未写入");
+  const original=has(p)?fm.readString(p):null,l=validLedger(original===null?{dataVersion:1,transactions:[]}:JSON.parse(original));
+  const result=fn(l);if(!result.changed)return result.value;
+  const serialized=JSON.stringify(validLedger(l),null,2),current=()=>has(p)?fm.readString(p):null;
+  if(current()!==original||has(p+".tmp"))throw Error("账本同时更新，请重试");
+  fm.writeString(p+".tmp",serialized);
+  if(fm.readString(p+".tmp")!==serialized||current()!==original)throw Error("暂存校验或并发检查失败，已保留暂存");
+  if(original!==null){
+   if(has(p+".bak"))fm.remove(p+".bak");fm.copy(p,p+".bak");
+   if(fm.readString(p+".bak")!==original||current()!==original)throw Error("备份校验失败");
+   fm.remove(p);
   }
-  if(balance==null){balance=txs.reduce((s,t)=>s+(t.type==="income"?t.amountCents:-t.amountCents),0);}
-  else{ // manual entries after the last bank balance must move the water level too
-    for(const t of txs){const when=new Date(t.time);
-      if(t.balanceCents==null&&when.getTime()>balanceTime)balance+=t.type==="income"?t.amountCents:-t.amountCents;}}
-  return{balance,monthIn,monthOut,rangeIn,rangeOut,todayOut,maxTx,daily:[...daily.entries()],cats:[...cats.entries()].sort((a,b)=>b[1]-a[1]),txs};
+  try{fm.move(p+".tmp",p);}catch(e){if(!has(p)&&has(p+".bak"))fm.copy(p+".bak",p);throw Error("写入失败，已保留恢复文件");}
+  if(fm.readString(p)!==serialized)throw Error("写入校验失败");
+  return result.value;
+ }
+ return{load,update};
 }
-
-function riverChart(daily,txs,rangeDays){
-  const W=380,H=190,P=10,vals=daily.map(d=>d[1]),max=Math.max(...vals,100);
-  const hasFlow=vals.some(v=>v>0);const x=i=>P+i*(W-2*P)/Math.max(daily.length-1,1),y=v=>hasFlow?52+(1-v/max)*86:150;
-  // smooth river surface (catmull-rom -> bezier)
-  let d="M"+x(0).toFixed(1)+","+y(vals[0]).toFixed(1);
-  for(let i=0;i<vals.length-1;i++){
-    const p0=vals[Math.max(i-1,0)],p1=vals[i],p2=vals[i+1],p3=vals[Math.min(i+2,vals.length-1)];
-    const c1x=x(i)+(x(i+1)-x(i))/3,c1y=y(p1)+(y(p0)-y(p2))/6;
-    const c2x=x(i+1)-(x(i+1)-x(i))/3,c2y=y(p2)+(y(p1)-y(p3))/6;
-    d+=" C"+c1x.toFixed(1)+","+c1y.toFixed(1)+" "+c2x.toFixed(1)+","+c2y.toFixed(1)+" "+x(i+1).toFixed(1)+","+y(p2).toFixed(1);
-  }
-  const peak=vals.indexOf(max);
-  const start=new Date();start.setDate(start.getDate()-rangeDays+1);start.setHours(0,0,0,0);
-  let dots="";
-  for(const t of txs){const when=new Date(t.time);if(when<start)continue;
-    const di=Math.floor((when-start)/864e5);if(di<0||di>=daily.length)continue;
-    if(t.type==="income")dots+='<circle cx="'+x(di).toFixed(1)+'" cy="'+(y(vals[di])-14).toFixed(1)+'" r="3" fill="#ffd166"><title>汇入 '+esc(fmt(t.amountCents))+'</title></circle>';
-  }
-  return '<svg class="fx-river" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="每日支出河面图">'
-   +'<defs><linearGradient id="fxwater" x1="0" y1="0" x2="0" y2="1">'
-   +'<stop offset="0" stop-color="#2ec4b6" stop-opacity=".85"/><stop offset="1" stop-color="#0b3b4f" stop-opacity=".95"/></linearGradient></defs>'
-   +'<path d="'+d+' L'+x(vals.length-1)+','+H+' L'+x(0)+','+H+' Z" fill="url(#fxwater)"/>'
-   +'<path class="fx-wave" d="'+d+'" fill="none" stroke="#bff3ec" stroke-width="2.2" stroke-linecap="round"/>'
-   +dots
-   +(hasFlow?'<circle cx="'+x(peak).toFixed(1)+'" cy="'+y(max).toFixed(1)+'" r="4" fill="#fff"/>'
-   +'<text x="'+Math.min(Math.max(x(peak),40),W-40)+'" y="'+(y(max)-12)+'" text-anchor="middle" font-size="11.5" fill="#dff8f4">浪尖 '+esc(fmtShort(max))+'</text>'
-   :'<text x="'+(W/2)+'" y="96" text-anchor="middle" font-size="12.5" fill="#9fd8d2">河面平静 · 暂无支出</text>')
-   +'<text x="'+P+'" y="24" font-size="11" fill="#9fd8d2">'+esc(daily[0][0].slice(5))+' → '+esc(daily[daily.length-1][0].slice(5))+'</text>'
-   +'<text x="'+(W-P)+'" y="24" text-anchor="end" font-size="11" fill="#ffd166">● 汇入</text></svg>';
-}
-function tributaries(cats,total){
-  if(!cats.length)return '<p class="fx-empty">河道还很安静，这段时间没有支出。</p>';
-  const max=cats[0][1];
-  return cats.map(([c,v],i)=>{const pct=total?Math.round(v/total*100):0,w=Math.max(6,Math.round(v/max*100));
-    return '<div class="fx-trib"><div class="fx-trib-head"><span>'+esc(c)+'</span><b>'+esc(fmt(v))+'</b><small>'+pct+'%</small></div>'
-    +'<svg viewBox="0 0 100 14" preserveAspectRatio="none" class="fx-trib-svg"><path d="M0,7 C25,'+(1+i%4)+' 55,'+(12-i%4)+' 100,7 L100,14 L0,14 Z" fill="#2ec4b6" opacity="'+Math.max(0.38,0.95-i*0.11).toFixed(2)+'" transform="scale('+(w/100)+',1)"/></svg></div>';}).join("");
-}
-function txList(txs,limit){
-  if(!txs.length)return '<div class="fx-empty-state"><div class="fx-empty-mark">∿</div><h3>河面平静</h3><p>招行短信会自动汇入，也可以手动记一笔。</p></div>';
-  let lastDay="";
-  return '<div class="fx-bank">'+txs.slice(0,limit).map(t=>{
-    const d=new Date(t.time),sign=t.type==="income"?"+":"−",day=(d.getMonth()+1)+"月"+d.getDate()+"日";
-    const head=day!==lastDay?'<div class="fx-day">'+esc(day)+'</div>':"";lastDay=day;
-    return head+'<div class="fx-tx '+(t.type==="income"?"in":"out")+'"><span class="fx-dot"></span>'
-      +'<div class="fx-tx-main"><b>'+esc(t.detail||t.category||"未命名")+'</b><small>'
-      +esc((t.category||categorize(t.detail,t.type))+" · "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+(t.account?" · 尾号"+t.account:"")+(t.source==="manual"?" · 手动":""))
-      +'</small></div><div class="fx-tx-amt">'+sign+esc(fmt(t.amountCents))
-      +(t.balanceCents!=null?'<small>水位 '+esc(fmt(t.balanceCents))+'</small>':"")+'</div></div>';}).join("")+'</div>';
-}
-const CSS='<style>'
-+'.fx{--fx-ink:#12303a;--fx-muted:#6b7f86;--fx-paper:#f7f3ea;--fx-line:#ddd3bd;font-family:-apple-system,"PingFang SC",sans-serif;color:var(--fx-ink)}'
-+'@media(prefers-color-scheme:dark){.fx{--fx-ink:#e8f1ef;--fx-muted:#93a8ad;--fx-paper:#10222b;--fx-line:#23404c}}'
-+'.fx-scene{background:linear-gradient(180deg,#0b3b4f,#082a3a);border-radius:26px;padding:22px 20px 6px;color:#eafaf7;overflow:hidden;margin-bottom:6px}'
-+'.fx-scene .kicker{font-size:11px;letter-spacing:3px;color:#9fd8d2}'
-+'.fx-level{font-size:15px;color:#cfeeea;margin-top:10px}.fx-level b{display:block;font-size:42px;letter-spacing:-1.5px;color:#fff;line-height:1.15}'
-+'.fx-flow{display:flex;gap:22px;margin:12px 0 4px;font-size:12.5px;color:#cfeeea}.fx-flow b{display:block;font-size:16px;color:#fff;margin-top:2px}'
-+'.fx-flow .in b{color:#ffd166}'
-+'.fx-river{width:100%;height:auto;display:block;margin-top:6px;border-radius:0 0 18px 18px}'
-+'.fx-wave{stroke-dasharray:5 7;animation:fxdrift 14s linear infinite}'
-+'@keyframes fxdrift{to{stroke-dashoffset:-240}}'
-+'@media(prefers-reduced-motion:reduce){.fx-wave{animation:none}}'
-+'.fx-nav{display:flex;gap:26px;padding:16px 4px 4px;border-bottom:1px solid var(--fx-line)}'
-+'.fx-nav button{background:none;border:0;padding:6px 0 12px;font-size:16px;font-weight:600;color:var(--fx-muted);position:relative;min-height:44px}'
-+'.fx-nav button.on{color:var(--fx-ink)}.fx-nav button.on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:3px;background:#2ec4b6}'
-+'.fx-range{display:flex;gap:16px;margin-left:auto}.fx-range button{background:none;border:0;color:var(--fx-muted);font-size:13px;font-weight:600;padding:6px 2px;min-height:40px}'
-+'.fx-range button.on{color:#0e7c72}.fx-range button.on:after{display:none}'
-+'.fx-sec{padding:18px 4px 4px}.fx-sec h3{margin:0;font-size:17px}.fx-sec .sub{color:var(--fx-muted);font-size:12.5px;margin:4px 0 12px}'
-+'.fx-trib{padding:9px 0}.fx-trib-head{display:flex;align-items:baseline;gap:10px;font-size:14px}.fx-trib-head b{margin-left:auto;font-size:14.5px}.fx-trib-head small{color:var(--fx-muted)}'
-+'.fx-trib-svg{width:100%;height:14px;display:block;margin-top:5px}'
-+'.fx-bank{position:relative;margin-left:7px;padding-left:22px;border-left:2px solid var(--fx-line)}'
-+'.fx-day{font-size:12px;letter-spacing:2px;color:var(--fx-muted);margin:18px 0 4px -22px;padding-left:22px}'
-+'.fx-tx{position:relative;display:flex;justify-content:space-between;gap:12px;padding:11px 0}'
-+'.fx-dot{position:absolute;left:-28px;top:17px;width:10px;height:10px;border-radius:50%;background:var(--fx-paper);border:2.5px solid #2ec4b6}'
-+'.fx-tx.in .fx-dot{border-color:#e9a13b;background:#ffd166}'
-+'.fx-tx b{font-size:15px;font-weight:600}.fx-tx small{display:block;color:var(--fx-muted);font-size:12px;margin-top:3px}'
-+'.fx-tx-amt{text-align:right;font-weight:700;font-size:15.5px;white-space:nowrap}.fx-tx.in .fx-tx-amt{color:#c47b12}'
-+'@media(prefers-color-scheme:dark){.fx-tx.in .fx-tx-amt{color:#ffd166}}'
-+'.fx-empty{color:var(--fx-muted);font-size:13.5px;line-height:1.7}'
-+'.fx-empty-state{text-align:center;padding:48px 20px;color:var(--fx-muted)}.fx-empty-mark{font-size:46px;color:#2ec4b6}'
-+'.fx-insight{font-size:15px;line-height:1.85;padding:6px 4px}.fx-insight b{color:#0e7c72}'
-+'@media(prefers-color-scheme:dark){.fx-insight b{color:#2ec4b6}}'
-+'.fx-add{display:block;width:100%;border:0;border-radius:100px;padding:16px;font-size:15.5px;font-weight:700;background:#0b3b4f;color:#eafaf7;min-height:52px;margin-top:20px}'
-+'@media(prefers-color-scheme:dark){.fx-add{background:#2ec4b6;color:#06222e}}'
-+'.fx-note{color:var(--fx-muted);font-size:12px;text-align:center;margin-top:12px;line-height:1.6}'
-+'</style>';
-function render(ctx){
-  const ledger=loadLedger(ctx),ui=loadUI(ctx),s=stats(ledger,ui.range);
-  const tabs=[["overview","河面"],["analysis","支流"],["list","河岸"]].map(([k,label])=>
-    '<button class="'+(ui.tab===k?"on":"")+'" data-app-action="tab-'+k+'">'+label+'</button>').join("");
-  const ranges=[[7,"7天"],[30,"30天"],[90,"90天"]].map(([d,label])=>
-    '<button class="'+(ui.range===d?"on":"")+'" data-app-action="range-'+d+'">'+label+'</button>').join("");
-  let body="";
-  if(ui.tab==="overview"){
-    body='<div class="fx-sec"><h3>最近汇入与分流</h3><div class="sub">今日流出 '+esc(fmt(s.todayOut))+' · 近 '+ui.range+' 天流出 '+esc(fmt(s.rangeOut))+'（日均 '+esc(fmt(Math.round(s.rangeOut/ui.range)))+'），汇入 '+esc(fmt(s.rangeIn))+'</div>'+txList(s.txs,6)+'</div>';
-  }else if(ui.tab==="analysis"){
-    const avg=s.rangeOut/ui.range,top=s.cats[0];
-    body='<div class="fx-sec"><h3>支流分布</h3><div class="sub">哪条支流带走的水最多 · 近 '+ui.range+' 天</div>'+tributaries(s.cats,s.rangeOut)+'</div>'
-      +'<p class="fx-insight">这条河平均每天流出 <b>'+esc(fmt(Math.round(avg)))+'</b>'
-      +(top?'，最宽的支流是「'+esc(top[0])+'」，带走 <b>'+esc(fmt(top[1]))+'</b>':'')
-      +(s.maxTx?'，最大一笔是「'+esc(s.maxTx.detail||s.maxTx.category||'未命名')+'」<b>'+esc(fmt(s.maxTx.amountCents))+'</b>':'')
-      +'。本月汇入 '+esc(fmt(s.monthIn))+'、流出 '+esc(fmt(s.monthOut))+'，水位净变化 <b>'+esc(fmt(s.monthIn-s.monthOut))+'</b>。</p>';
-  }else{
-    body='<div class="fx-sec"><h3>河岸记录</h3><div class="sub">共 '+s.txs.length+' 笔，沿时间倒流而上</div>'+txList(s.txs,100)+'</div>';
-  }
-  return CSS+'<div class="fx">'
-    +'<div class="fx-scene"><div class="kicker">FLUX · 钱河</div>'
-    +'<div class="fx-level">当前水位（剩余金额）<b>'+esc(fmt(s.balance))+'</b></div>'
-    +'<div class="fx-flow"><div class="in">本月汇入<b>+'+esc(fmt(s.monthIn))+'</b></div>'
-    +'<div>本月流出<b>−'+esc(fmt(s.monthOut))+'</b></div>'
-    +'<div>净变化<b>'+esc(fmt(s.monthIn-s.monthOut))+'</b></div></div>'
-    +riverChart(s.daily,s.txs,ui.range)+'</div>'
-    +'<div class="fx-nav">'+tabs+'<div class="fx-range">'+ranges+'</div></div>'+body
-    +'<button class="fx-add" data-app-action="add-hint">记一笔流水</button>'
-    +'<p class="fx-note">招行短信经快捷指令自动汇入 · 数据只存本机 data/flux/</p></div>';
-}
-async function manualAdd(ctx){
-  const a=new Alert();a.title="Flux 手动记账";
-  a.addTextField("金额，如 25.50");a.addTextField("说明，如 食堂午餐");
-  a.addAction("支出");a.addAction("收入");a.addCancelAction("取消");
-  const i=await a.presentAlert();if(i<0)return;
-  const amount=parseFloat(String(a.textFieldValue(0)).replace(/[,¥￥\s]/g,""));
-  if(!isFinite(amount)||amount<=0){const e=new Alert();e.title="金额无效";e.addAction("好");await e.presentAlert();return;}
-  const type=i===1?"income":"expense",detail=a.textFieldValue(1)||"手动记录";
-  const ledger=loadLedger(ctx);
-  ledger.transactions.push({id:"m"+Date.now(),time:new Date().toISOString(),account:"",type,
-    amountCents:Math.round(amount*100),balanceCents:null,detail,category:categorize(detail,type),source:"manual"});
-  saveLedger(ctx,ledger);
-}
-async function run(ctx){
-  while(true){
-    const ledger=loadLedger(ctx),s=stats(ledger,30);
-    const a=new Alert();a.title="Flux";
-    a.message="余额 "+fmt(s.balance)+"\n本月收入 "+fmt(s.monthIn)+" · 支出 "+fmt(s.monthOut);
-    a.addAction("手动记一笔");a.addCancelAction("退出");
-    if(await a.presentAlert()!==0)return;
-    await manualAdd(ctx);
-  }
-}
-run.inline=async function(ctx,action){
-  const ui=loadUI(ctx);
-  if(action.startsWith("tab-")){ui.tab=action.slice(4);saveUI(ctx,ui);}
-  else if(action.startsWith("range-")){ui.range=parseInt(action.slice(6),10)||30;saveUI(ctx,ui);}
-  else if(action==="add-hint"){await manualAdd(ctx);}
-  else if(action!=="show")throw Error("未知操作");
-  return render(ctx);
-};
-
-// CMB import and native widget: no network, no UI, no classification.
 function bankCents(value,optional=false){
   if(value==null||String(value).trim()===""){if(optional)return null;throw Error("缺少金额");}
   const s=String(value).trim().replace(/^[¥￥]/,"").replace(/元$/,"").trim();
@@ -222,10 +54,10 @@ function bankTime(value,now=new Date()){
   const s=String(value||"").trim();
   // ISO timestamps with explicit offset retain that instant.
   if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(s)){
-    const d=new Date(s);if(!isNaN(d)&&d<=now.getTime()+300000)return d.toISOString();
+    const d=new Date(s);const parts=s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);const wall=new Date(Date.UTC(+parts[1],+parts[2]-1,+parts[3],+parts[4],+parts[5],+(parts[6]||0)));if(!isNaN(d)&&wall.getUTCFullYear()===+parts[1]&&wall.getUTCMonth()+1===+parts[2]&&wall.getUTCDate()===+parts[3]&&wall.getUTCHours()===+parts[4]&&wall.getUTCMinutes()===+parts[5]&&wall.getUTCSeconds()===+(parts[6]||0)&&d<=now.getTime()+300000)return d.toISOString();
     throw Error("交易时间无效");
   }
-  const m=/^(?:(\d{4})[年/.-])?(\d{1,2})[月/.-](\d{1,2})日?[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+  const m=/^(?:(\d{4})[年/.-])?(\d{1,2})[月/.-](\d{1,2})(?:日\s*|[ T]+)(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
   if(!m)throw Error("交易时间格式无效");
   const beijingYear=new Date(now.getTime()+8*3600000).getUTCFullYear();
   for(const y of m[1]?[Number(m[1])]:[beijingYear,beijingYear-1]){
@@ -247,91 +79,143 @@ function normalizeBank(input,now=new Date()){
   if(/^(退款|退货|冲正收入|收入|入账|存入|转入|收款|工资|income)$/.test(typeRaw))type="income";
   else if(/^(支出|消费|支付|转出|扣款|expense)$/.test(typeRaw))type="expense";
   else throw Error("未识别交易类型");
-  return {time:bankTime(input.time,now),account,type,typeRaw,amountCents:bankCents(input.amount),balanceCents:bankCents(input.balance,true),detail:String(input.detail||"").trim(),category:"未分类",source:"cmb-shortcut",raw};
+  return {time:bankTime(input.time,now),account,type,typeRaw,amountCents:bankCents(input.amount),balanceCents:bankCents(input.balance,true),detail:String(input.detail||"").trim(),category:"未分类",source:"cmb-shortcut",raw:String(input.raw)};
 }
-function validImportLedger(ledger){
-  if(!ledger||ledger.dataVersion!==1||!Array.isArray(ledger.transactions)||ledger.transactions.some(t=>!t||typeof t.id!=="string"||!Number.isSafeInteger(t.amountCents)||!["expense","income"].includes(t.type)))throw Error("账本格式异常，未写入");
-  return ledger;
-}
-function importBank(ctx,input){
-  const t=normalizeBank(input),fm=FileManager.local(),p=fm.joinPath(ctx.dataDir,"ledger.json");
-  // Do not overwrite a damaged primary or recover by discarding newer transactions.
-  if(!fm.fileExists(p)&&(fm.fileExists(p+".bak")||fm.fileExists(p+".tmp")))throw Error("账本需恢复，未写入");
-  const old=fm.fileExists(p)?fm.readString(p):null;
-  let ledger=validImportLedger(old===null?{dataVersion:1,transactions:[]}:JSON.parse(old));
-  const duplicate=ledger.transactions.some(x=>x.raw&&String(x.raw).trim()===t.raw&&x.account===t.account);
-  if(duplicate)return {status:"duplicate"};
-  const stem="b"+new Date(t.time).getTime()+"-"+t.account+"-"+t.amountCents;
-  let id=stem,n=1;const ids=new Set(ledger.transactions.map(x=>x.id));while(ids.has(id))id=stem+"-"+n++;
-  ledger.transactions.push({id,...t});
-  if((fm.fileExists(p)?fm.readString(p):null)!==old)throw Error("账本同时更新，请重试");
-  saveLedger(ctx,ledger);
-  return {status:"imported",id};
-}
-function widgetTotals(ctx,now=new Date()){
-  const ledger=loadLedger(ctx),today=new Date(now.getTime()+28800000).toISOString().slice(0,10);
-  let latest=null,spent=0;
-  for(const t of ledger.transactions){
-    const d=new Date(t.time);
-    if(isNaN(d)||d>now)continue;
-    if(t.type==="expense"&&Number.isSafeInteger(t.amountCents)&&new Date(d.getTime()+28800000).toISOString().slice(0,10)===today)spent+=t.amountCents;
-    if(Number.isSafeInteger(t.balanceCents)&&(!latest||d>=new Date(latest.time)))latest=t;
-  }
-  return {balance:latest?latest.balanceCents:null,spent:ledger.transactions.length?spent:null,lastTime:latest?latest.time:null};
-}
-run.action=async function(ctx,action,payload){
-  if(action==="validate"){normalizeBank(payload);return {status:"valid",written:false};}
-  if(action==="import")return importBank(ctx,payload);
-  if(action==="read")return widgetTotals(ctx);
-  if(action==="widget-check"){
-    const checks={};
-    for(const family of ["small","medium"]){
-      try{await renderFluxWidget(ctx,family);checks[family]="ok";}catch(e){checks[family]=String(e).slice(0,200);}
-    }
-    return checks;
-  }
-  throw Error("未知 Flux Action");
-};
-async function renderFluxWidget(ctx,family){
-  const w=new ListWidget(),ink=Color.dynamic(new Color("#17202C"),new Color("#E9EFF6")),muted=Color.dynamic(new Color("#627080"),new Color("#A0AABA"));
-  const blue=Color.dynamic(new Color("#4576C5"),new Color("#82AFFF")),mint=Color.dynamic(new Color("#258C78"),new Color("#65D6BF"));
-  w.backgroundColor=Color.dynamic(new Color("#FAFAFC"),new Color("#17191E"));
-  w.setPadding(14,14,14,14);
-  const s=widgetTotals(ctx);
-  function line(stack,label,value,color,size){
-    const l=stack.addText(label);l.font=Font.systemFont(11);l.textColor=muted;
-    const a=stack.addText(value===null?"—":fmt(value));a.font=Font.semiboldSystemFont(size);a.textColor=color;a.lineLimit=1;a.minimumScaleFactor=0.55;
-  }
-  const title=w.addText("Flux");title.font=Font.semiboldSystemFont(12);title.textColor=ink;
-  w.addSpacer(8);
-  if(family==="medium"||family==="large"||family==="extraLarge"){
-    const row=w.addStack();row.layoutHorizontally();const a=row.addStack();a.layoutVertically();line(a,"剩余余额",s.balance,blue,26);row.addSpacer(12);const b=row.addStack();b.layoutVertically();line(b,"今日支出",s.spent,mint,26);
-  }else{
-    line(w,"剩余余额",s.balance,blue,24);w.addSpacer(7);line(w,"今日支出",s.spent,mint,19);
-  }
-  w.addSpacer(6);
-  const footer=w.addText(s.lastTime?"余额截至 "+new Date(new Date(s.lastTime).getTime()+28800000).toISOString().slice(5,16).replace("T"," ")+" · 北京时间":"等待银行账单");
-  footer.font=Font.systemFont(9);footer.textColor=muted;footer.lineLimit=1;footer.minimumScaleFactor=.6;
-  return w;
-}
-run.widget=async function(ctx,family){
-  try{return await renderFluxWidget(ctx,family);}
-  catch(e){
-    // Keep the basic data visible even when a native style API fails.
-    const w=new ListWidget();
-    w.addText("Flux");
-    w.addSpacer(6);
-    let totals;
-    try{totals=widgetTotals(ctx);}catch(err){w.addText("账本暂不可读");return w;}
-    w.addText("剩余余额");
-    w.addText(totals.balance===null?"—":fmt(totals.balance)).font=Font.boldSystemFont(20);
-    w.addSpacer(6);
-    w.addText("今日支出");
-    w.addText(totals.spent===null?"—":fmt(totals.spent)).font=Font.boldSystemFont(18);
-    w.addText("兼容模式").font=Font.systemFont(9);
-    // Diagnostic Action returns native exception; avoid exposing it on Home Screen.
-    return w;
-  }
-};
 
+function importRows(ctx,rows){
+ return storage(ctx).update(l=>{
+  const keys=new Set(l.transactions.filter(t=>t.raw).map(t=>String(t.account||"")+"\u0000"+String(t.raw).trim())),ids=new Set(l.transactions.map(t=>t.id));
+  let imported=0,duplicates=0,id=null;
+  for(const t of rows){const key=t.account+"\u0000"+t.raw.trim();if(keys.has(key)){duplicates++;continue;}
+   const stem="b"+Date.parse(t.time)+"-"+t.account+"-"+t.amountCents;id=stem;let n=1;while(ids.has(id))id=stem+"-"+n++;
+   l.transactions.push({id,...t});keys.add(key);ids.add(id);imported++;
+  }
+  return{changed:imported>0,value:{status:imported?"imported":"duplicate",imported,duplicates,id}};
+ });
+}
+function batch(input){if(typeof input==="string")input=JSON.parse(input);const a=Array.isArray(input)?input:input&&input.records;if(!Array.isArray(a)||!a.length||a.length>1000)throw Error("批量记录须为 1–1000 条");return a.map((t,i)=>{try{return normalizeBank(t);}catch(e){throw Error("第 "+(i+1)+" 条："+e.message);}});}
+function validUI(u,now=new Date()){
+ const current=monthKey(day(now)),mode=u&&["week","month","all"].includes(u.mode)?u.mode:"week";
+ const month=u&&typeof u.month==="string"&&/^(19\d{2}|20\d{2}|21\d{2})-(0[1-9]|1[0-2])$/.test(u.month)&&u.month<=current?u.month:current;
+ return{mode,month,page:u&&Number.isSafeInteger(u.page)&&u.page>=1&&u.page<=10000?u.page:1};
+}
+function getUI(ctx){const fm=FileManager.local(),p=fm.joinPath(ctx.dataDir,"ui-v2.json");try{return validUI(fm.fileExists(p)?JSON.parse(fm.readString(p)):null);}catch(e){return validUI(null);}}
+function saveUI(ctx,u){const fm=FileManager.local();fm.writeString(fm.joinPath(ctx.dataDir,"ui-v2.json"),JSON.stringify(u));}
+function bank(t){return t.source!=="manual"&&/^\d{4}$/.test(String(t.account||""));}
+function calculate(ledger,ui,now=new Date()){
+ const today=day(now),current=monthKey(today),u=validUI(ui,now);
+ const sorted=ledger.transactions.map((t,i)=>({t,i,ms:Date.parse(t.time)})).filter(x=>x.ms<=now.getTime()).sort((a,b)=>a.ms-b.ms||a.i-b.i).map(x=>x.t);
+ const banks=sorted.filter(bank),snapshots=banks.filter(t=>t.balanceCents!=null),latest=snapshots[snapshots.length-1]||null,account=latest?String(latest.account):banks.length?String(banks[banks.length-1].account):null;
+ const accountCount=new Set(banks.map(t=>String(t.account))).size,byDay=new Map(),byMonth=new Map();
+ for(const t of banks){const d=day(t.time),m=monthKey(d),v=t.type==="expense"?t.amountCents:0;byDay.set(d,add(byDay.get(d)||0,v));byMonth.set(m,add(byMonth.get(m)||0,v));}
+ let start=today-6,end=today,monthly=false;
+ if(u.mode==="month"){start=monthStart(u.month);end=Math.min(today,monthStart(shiftMonth(u.month,1))-1);}
+ if(u.mode==="all"){start=monthStart(monthKey(banks.length?day(banks[0].time):today));monthly=true;}
+ const points=[],balancePoints=snapshots.filter(t=>String(t.account)===account);let bi=0,last=null;
+ function avg(k){let total=0,count=0;if(monthly){if(k===current)return null;for(let i=0;i<3;i++){const x=shiftMonth(k,-i);if(byMonth.has(x)){total=add(total,byMonth.get(x));count++;}}}else{if(k===today)return null;for(let i=0;i<7;i++)if(byDay.has(k-i)){total=add(total,byDay.get(k-i));count++;}}return count>=2?Math.round(total/count):null;}
+ for(let d=start;d<=end;){const m=monthKey(d),stop=monthly?Math.min(end,monthStart(shiftMonth(m,1))-1):d;
+  while(bi<balancePoints.length&&day(balancePoints[bi].time)<=stop)last=balancePoints[bi++];
+  const key=monthly?m:d,map=monthly?byMonth:byDay;
+  points.push({label:monthly?m:dateKey(d),balance:last?last.balanceCents:null,balanceTime:last?last.time:null,spent:map.has(key)?map.get(key):null,avg:avg(key),partial:stop===today});d=stop+1;
+ }
+ const txs=sorted.filter(t=>day(t.time)>=start&&day(t.time)<=end).reverse(),rangeBank=txs.filter(bank),lastPoint=points[points.length-1];
+ return{u,points,txs,latest,account,accountCount,rangeSpent:rangeBank.length?rangeBank.reduce((s,t)=>add(s,t.type==="expense"?t.amountCents:0),0):null,todaySpent:byDay.has(today)?byDay.get(today):null,rangeBalance:lastPoint?lastPoint.balance:null,rangeBalanceTime:lastPoint?lastPoint.balanceTime:null,start,end,today,monthly,legacyCount:txs.filter(t=>!bank(t)).length};
+}
+function totals(ctx){const l=storage(ctx).load(),s=calculate(l.ledger,{mode:"week"});return{balance:s.latest?s.latest.balanceCents:null,spent:s.todaySpent,lastTime:s.latest?s.latest.time:null,account:s.account,accountCount:s.accountCount,warning:l.warning||null};}
+function geometry(points,key){
+ const keys=key==="balance"?["balance"]:["spent","avg"],values=[];for(const p of points)for(const k of keys)if(p[k]!=null)values.push(p[k]);
+ let lo=key==="spent"?0:values.length?Math.min(...values):0,hi=values.length?Math.max(...values):0;
+ if(hi===lo){const pad=Math.max(100,Math.abs(hi)*.05);hi+=pad;if(key==="balance")lo-=pad;}
+ const x=i=>points.length===1?160:8+i*304/Math.max(1,points.length-1),y=v=>124-(v-lo)*112/(hi-lo);
+ return{series:keys.map(k=>points.map((p,i)=>p[k]==null?null:{x:x(i),y:y(p[k]),partial:p.partial})),x};
+}
+function curve(a,b){const dx=(b.x-a.x)/3;return "C"+(a.x+dx).toFixed(2)+" "+a.y.toFixed(2)+" "+(b.x-dx).toFixed(2)+" "+b.y.toFixed(2)+" "+b.x.toFixed(2)+" "+b.y.toFixed(2);}
+function chart(points,key,monthly){
+ const g=geometry(points,key),primary=key==="balance"?"var(--blue)":"var(--mint)";let paths="";
+ for(let j=g.series.length-1;j>=0;j--){const series=g.series[j],color=j?"var(--muted)":primary;series.forEach((p,i)=>{if(!p)return;const prev=series[i-1],next=series[i+1];
+  if(prev)paths+='<path d="M'+prev.x+' '+prev.y+' '+curve(prev,p)+'" stroke="'+color+'" stroke-width="'+(j?1.35:2.2)+'"'+(j||p.partial?' stroke-dasharray="4 4"':'')+' fill="none" stroke-linecap="round"/>';
+  if(!j&&(p.partial||(!prev&&!next)))paths+='<circle cx="'+p.x+'" cy="'+p.y+'" r="3" fill="'+(p.partial?"var(--paper)":color)+'" stroke="'+color+'" stroke-width="1.6"/>';
+ });}
+ const ticks=[0,Math.floor((points.length-1)/2),points.length-1].filter((v,i,a)=>v>=0&&a.indexOf(v)===i);
+ const labels=ticks.map((i,j)=>'<text x="'+g.x(i)+'" y="141" text-anchor="'+(ticks.length===1?"middle":j===0?"start":j===ticks.length-1?"end":"middle")+'" fill="var(--muted)" font-size="10">'+esc(monthly?points[i].label:points[i].label.slice(5))+'</text>').join("");
+ const info=points.map((p,i)=>({label:p.label,value:fmt(p[key]),avg:fmt(p.avg),time:p.balanceTime?stamp(p.balanceTime):"",partial:p.partial,x:g.x(i),y:g.series[0][i]?g.series[0][i].y:null}));
+ const grid=[12,49,86,124].map(y=>'<line x1="8" x2="312" y1="'+y+'" y2="'+y+'" stroke="var(--line)" stroke-dasharray="2 4"/>').join("");
+ return '<div class="fx-graph" data-no-edge-back data-kind="'+key+'" data-points="'+esc(JSON.stringify(info))+'" tabindex="0" role="group" aria-label="曲线，滑动查看数据"><svg viewBox="0 0 320 146" aria-hidden="true">'+grid+paths+labels+(!g.series[0].some(Boolean)?'<text x="160" y="76" text-anchor="middle" fill="var(--muted)" font-size="12">暂无记录</text>':"")+'<g class="fx-cursor" visibility="hidden"><line x1="0" x2="0" y1="9" y2="124" stroke="var(--muted)" stroke-dasharray="3 3"/><circle r="4" fill="var(--paper)" stroke="'+primary+'" stroke-width="2"/></g></svg></div>';
+}
+function graphClient(){
+ const root=document.currentScript.previousElementSibling;if(!root)return;
+ root.querySelectorAll(".fx-graph").forEach(el=>{
+  const data=JSON.parse(el.dataset.points),section=el.closest(".fx-section"),value=section.querySelector(".fx-value"),sub=section.querySelector(".fx-sub"),cursor=el.querySelector(".fx-cursor"),line=cursor.querySelector("line"),dot=cursor.querySelector("circle");
+  const original=[value.textContent,sub.textContent];let active=null,index=-1,sx=0,sy=0;
+  function reset(){active=null;index=-1;value.textContent=original[0];sub.textContent=original[1];cursor.setAttribute("visibility","hidden");}
+  function select(i){if(!data.length)return;index=Math.max(0,Math.min(data.length-1,i));const p=data[index];value.textContent=p.value;sub.textContent=p.label+(p.partial?" · 未结束":"")+(el.dataset.kind==="balance"?(p.time?" · 报告 "+p.time:" · 无余额报告"):" · 均线 "+p.avg);cursor.setAttribute("visibility","visible");line.setAttribute("x1",p.x);line.setAttribute("x2",p.x);dot.setAttribute("visibility",p.y===null?"hidden":"visible");if(p.y!==null){dot.setAttribute("cx",p.x);dot.setAttribute("cy",p.y);}}
+  function at(e){const r=el.querySelector("svg").getBoundingClientRect();if(r.width)select(Math.round(((e.clientX-r.left)*320/r.width-8)/304*(data.length-1)));}
+  el.addEventListener("pointerdown",e=>{if(active!==null||e.button!==0)return;active=e.pointerId;sx=e.clientX;sy=e.clientY;at(e);try{el.setPointerCapture(e.pointerId);}catch(_){}});
+  el.addEventListener("pointermove",e=>{if(e.pointerId!==active)return;if(Math.abs(e.clientY-sy)>12&&Math.abs(e.clientY-sy)>Math.abs(e.clientX-sx)){reset();return;}at(e);});
+  ["pointerup","pointercancel","lostpointercapture","blur"].forEach(k=>el.addEventListener(k,reset));
+  el.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();select(index<0?data.length-1:index+(e.key==="ArrowRight"?1:-1));}else if(e.key==="Escape")reset();});
+ });
+}
+function btn(action,label,on=false,disabled=false){return '<button type="button" data-app-action="'+esc(action)+'"'+(on?' class="on" aria-pressed="true"':"")+(disabled?' disabled':'')+'>'+esc(label)+'</button>';}
+function txList(txs,limit){
+ if(!txs.length)return '<p class="fx-empty">此时间范围暂无流水</p>';let last="";
+ return txs.slice(0,limit).map(t=>{const k=dateKey(day(t.time)),head=k!==last?'<div class="fx-date">'+esc(k)+'</div>':"";last=k;const kind=t.typeRaw||(t.type==="income"?"收入":"支出");return head+'<div class="fx-row"><div><b>'+esc(t.detail||kind)+'</b><small>'+esc(stamp(t.time).slice(11)+" · "+kind+(t.account?" · 尾号 "+t.account:"")+(bank(t)?"":" · 旧记录，不计入银行统计"))+'</small></div><div class="fx-amount">'+(t.type==="income"?"+":"−")+fmt(t.amountCents)+(t.balanceCents!=null?'<small>余额 '+fmt(t.balanceCents)+'</small>':"")+'</div></div>';}).join("");
+}
+const CSS='<style>.fx{--blue:#4576C5;--mint:#258C78;--ink:#17202C;--muted:#657181;--paper:#FAFAFC;--line:#DCE2EA;--soft:#E9EDF3;color:var(--ink);font:15px -apple-system,"PingFang SC",sans-serif;max-width:720px;margin:auto;min-width:0}@media(prefers-color-scheme:dark){.fx{--blue:#82AFFF;--mint:#65D6BF;--ink:#E9EFF6;--muted:#A0AABA;--paper:#17191E;--line:#343D49;--soft:#262C35}}.fx *{box-sizing:border-box}.fx button{font:inherit;color:var(--ink);background:none;border:0;min-height:44px;padding:8px 10px}.fx button:disabled{opacity:.35}.fx .fx-filter{display:flex;gap:3px;background:var(--soft);border-radius:13px;padding:3px}.fx-filter button{flex:1;border-radius:10px;font-weight:550}.fx-filter .on{background:var(--paper);box-shadow:0 1px 3px #00000012}.fx-meta,.fx-date,.fx small,.fx-sub{font-size:12px;color:var(--muted);line-height:1.5}.fx-meta,.fx-month{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}.fx-month button{font-size:23px;min-width:44px}.fx-section{padding:17px 0;border-bottom:1px solid var(--line)}.fx-section h2,.fx-list h2{font-size:16px;margin:0 0 7px;font-weight:600;color:var(--ink)}.fx-value{font-size:clamp(29px,8vw,40px);line-height:1.2;font-weight:650;letter-spacing:-.8px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.fx-balance .fx-value{color:var(--blue)}.fx-spent .fx-value{color:var(--mint)}.fx-sub{min-height:18px;margin:4px 0 6px}.fx-graph{width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none;outline-offset:2px}.fx-graph svg{display:block;width:100%;height:auto}.fx-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}.fx-legend i{display:inline-block;width:17px;border-top:2px solid var(--mint);vertical-align:middle;margin-right:5px}.fx-legend .avg{border-top:1.5px dashed var(--muted)}.fx-list{padding:21px 0 12px}.fx-listhead{display:flex;align-items:center;justify-content:space-between;gap:8px}.fx-date{padding:13px 0 4px;font-weight:600}.fx-row{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}.fx-row>div:first-child{min-width:0;flex:1}.fx-row b{font-size:14px;font-weight:550;overflow-wrap:anywhere;white-space:pre-wrap}.fx-row small{display:block;margin-top:4px;overflow-wrap:anywhere}.fx-amount{text-align:right;font-weight:600;max-width:48%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.fx-empty,.fx-warning{padding:14px;border-radius:12px;background:var(--soft);color:var(--muted);font-size:13px;line-height:1.6}.fx-warning{margin:10px 0}.fx-more button{width:100%;margin-top:10px;border-radius:12px;background:var(--soft)}.fx-note{color:var(--muted);font-size:11px;line-height:1.65;margin:12px 0 20px}</style>';
+function render(ctx,u=getUI(ctx),now=new Date()){
+ let loaded;try{loaded=storage(ctx).load();}catch(e){return CSS+'<div class="fx"><p class="fx-warning">账本暂不可读，未修改任何数据。请保留主文件与备份。</p>'+btn("refresh","重试")+'</div>';}
+ const s=calculate(loaded.ledger,u,now),m=s.u.mode,period=m==="week"?"近7天":m==="month"?s.u.month:"全部",range=dateKey(s.start)+" — "+dateKey(s.end),when=s.rangeBalanceTime;
+ return CSS+'<div class="fx"><div class="fx-filter">'+btn("week","近7天",m==="week")+btn("month","按月",m==="month")+btn("all","全部",m==="all")+'</div>'
+ +(m==="month"?'<div class="fx-month">'+btn("prev","‹",false,s.u.month==="1900-01")+'<b>'+esc(s.u.month.replace("-","年")+"月")+'</b>'+btn("next","›",false,s.u.month===monthKey(s.today))+'</div>':"")
+ +'<div class="fx-meta"><span>'+esc(range)+'</span>'+btn("refresh","刷新")+'</div>'+(loaded.warning?'<p class="fx-warning">'+esc(loaded.warning)+'</p>':"")
+ +'<section class="fx-section fx-balance"><h2>'+(s.end===s.today?"剩余余额":"期末最近报告余额")+(s.account?" · 尾号 "+esc(s.account):"")+'</h2><div class="fx-value">'+fmt(s.rangeBalance)+'</div><div class="fx-sub">'+(when?"银行报告 "+esc(stamp(when)):"暂无银行余额记录")+'</div>'+chart(s.points,"balance",s.monthly)+'</section>'
+ +'<section class="fx-section fx-spent"><h2>'+esc(m==="week"?"近7天支出":m==="month"?"选定月份支出":"累计支出")+'</h2><div class="fx-value">'+fmt(s.rangeSpent)+'</div><div class="fx-sub">今日已记录支出 '+fmt(s.todaySpent)+'</div>'+chart(s.points,"spent",s.monthly)+'<div class="fx-legend"><span><i></i>已记录支出</span><span><i class="avg"></i>'+(s.monthly?"近3月":"近7日")+'有记录均值</span><span>空心 / 虚线：未结束</span></div></section>'
+ +'<section class="fx-list"><div class="fx-listhead"><h2>流水</h2><small>'+s.txs.length+' 笔 · '+esc(period)+'</small></div>'+txList(s.txs,s.u.page*30)+(s.txs.length>s.u.page*30?'<div class="fx-more">'+btn("more","加载更多")+'</div>':"")+'</section>'
+ +'<p class="fx-note">北京时间 · 仅统计已导入银行支出，退款按收入方向保留，不抵扣支出。无记录日期不补零；余额沿用最近银行报告。'+(s.legacyCount?"旧手动及无尾号记录仍保留在流水，不计入银行统计。":"")+(s.accountCount>1?"余额对应最新报告的卡片，支出包含全部已记录卡片。":"")+'</p></div><script>('+graphClient.toString()+')();</script>';
+}
+function changeUI(u,action,now=new Date()){
+ if(action==="show"||action==="refresh")return u;
+ if(["week","month","all"].includes(action))return validUI({...u,mode:action,page:1},now);
+ if(action==="more")return validUI({...u,page:Math.min(10000,u.page+1)},now);
+ if((action==="prev"||action==="next")&&u.mode==="month"){const m=shiftMonth(u.month,action==="prev"?-1:1);if(m<"1900-01"||m>monthKey(day(now)))return u;return validUI({...u,month:m,page:1},now);}
+ throw Error("未知 Flux 操作");
+}
+async function run(ctx){
+ const web=new WebView();let closed=false,wake=null,queued=null,busy=false;
+ web.shouldAllowRequest=req=>{const m=/^https:\/\/inal\.invalid\/flux\/([a-z-]+)$/.exec(String(req.url||""));if(m&&!busy&&!closed){busy=true;if(wake){const deliver=wake;wake=null;deliver(m[1]);}else queued=m[1];}return false;};
+ function page(){return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><style>body{background:#fafafc;margin:0;padding:max(108px,calc(env(safe-area-inset-top,0px) + 66px)) 20px 32px}@media(prefers-color-scheme:dark){body{background:#17191e;color:#e9eff6}}h1{font:650 30px -apple-system,sans-serif;margin:0 0 20px}</style><body><h1>Flux</h1>'+render(ctx)+'<script>document.addEventListener("click",function(e){var b=e.target.closest("button[data-app-action]");if(b&&!b.disabled)location.href="https://inal.invalid/flux/"+b.dataset.appAction;});</script></body></html>';}
+ await web.loadHTML(page());const dismissed=web.present(true).then(()=>{closed=true;return null;});
+ while(!closed){const action=await Promise.race([dismissed,queued?Promise.resolve(queued):new Promise(r=>wake=r)]);queued=null;if(!action||closed)return;const u=changeUI(getUI(ctx),action);if(action!=="refresh")saveUI(ctx,u);await web.loadHTML(page());busy=false;}
+}
+run.inline=async function(ctx,action){const u=changeUI(getUI(ctx),action);if(action!=="show"&&action!=="refresh")saveUI(ctx,u);return render(ctx,u);};
+run.action=async function(ctx,action,payload){
+ if(action==="validate"){normalizeBank(payload);return{status:"valid",written:false};}
+ if(action==="import")return importRows(ctx,[normalizeBank(payload)]);
+ if(action==="validate-batch")return{status:"valid",count:batch(payload).length,written:false};
+ if(action==="import-batch")return importRows(ctx,batch(payload));
+ if(action==="read")return totals(ctx);
+ if(action==="widget-check"){const result={};for(const family of ["small","medium"]){try{const r=await renderWidget(ctx,family);result[family]=r.warning||"ok";}catch(e){result[family]=String(e).slice(0,180);}}return result;}
+ throw Error("未知 Flux Action");
+};
+function nativeChart(points,key,color,muted,width,height){
+ const g=geometry(points,key);if(!g.series[0].some(Boolean))return null;
+ const dc=new DrawContext();dc.size=new Size(width,height);dc.opaque=false;dc.respectScreenScale=true;
+ const X=x=>2+(x-8)/304*(width-4),Y=y=>2+(y-12)/112*(height-4);
+ for(let j=g.series.length-1;j>=0;j--)g.series[j].forEach((p,i)=>{if(!p)return;const prev=g.series[j][i-1],next=g.series[j][i+1],col=j?muted:color;dc.setStrokeColor(col);dc.setLineWidth(j?1:1.5);
+  if(prev){for(let k=0;k<12;k++){if((j||p.partial)&&k%4>=2)continue;const a=k/12,b=(k+1)/12,s=t=>t*t*(3-2*t),path=new Path();path.move(new Point(X(prev.x+(p.x-prev.x)*a),Y(prev.y+(p.y-prev.y)*s(a))));path.addLine(new Point(X(prev.x+(p.x-prev.x)*b),Y(prev.y+(p.y-prev.y)*s(b))));dc.addPath(path);dc.strokePath();}}
+  if(!j&&(p.partial||(!prev&&!next)))dc.strokeEllipse(new Rect(X(p.x)-2,Y(p.y)-2,4,4));
+ });
+ return dc.getImage();
+}
+async function renderWidget(ctx,family){
+ const l=storage(ctx).load(),s=calculate(l.ledger,{mode:"week"}),dark=Device.isUsingDarkAppearance(),w=new ListWidget(),c=(a,b)=>new Color(dark?b:a),blue=c("#4576C5","#82AFFF"),mint=c("#258C78","#65D6BF"),muted=c("#657181","#A0AABA"),ink=c("#17202C","#E9EFF6");w.backgroundColor=c("#FAFAFC","#17191E");w.setPadding(12,14,12,14);let warning="";
+ function text(stack,t,size,col,bold=false){const x=stack.addText(t);x.font=bold?Font.boldSystemFont(size):Font.systemFont(size);x.textColor=col;x.lineLimit=1;x.minimumScaleFactor=.55;}
+ function metric(stack,label,v,key,color,size,graph){text(stack,label,10,muted);text(stack,fmt(v),size,color,true);if(graph)try{const image=nativeChart(s.points,key,color,muted,112,29);if(image){stack.addSpacer(4);const im=stack.addImage(image);im.imageSize=new Size(112,29);}}catch(e){warning="曲线兼容模式";}}
+ text(w,"Flux"+(s.account?" · "+s.account:""),12,ink,true);w.addSpacer(7);
+ if(["medium","large","extraLarge"].includes(family)){const row=w.addStack();row.layoutHorizontally();const a=row.addStack();a.layoutVertically();metric(a,"剩余余额",s.rangeBalance,"balance",blue,25,true);row.addSpacer(14);const b=row.addStack();b.layoutVertically();metric(b,"今日已记录支出",s.todaySpent,"spent",mint,25,true);}
+ else{metric(w,"剩余余额",s.rangeBalance,"balance",blue,23,false);w.addSpacer(6);metric(w,"今日已记录支出",s.todaySpent,"spent",mint,19,false);}
+ w.addSpacer(7);text(w,l.warning?"账本需检查":s.rangeBalanceTime?"报告 "+stamp(s.rangeBalanceTime).slice(5):"等待银行账单",9,muted);
+ return{widget:w,warning};
+}
+run.widget=async function(ctx,family){try{return(await renderWidget(ctx,family)).widget;}catch(e){const w=new ListWidget();w.addText("Flux");w.addSpacer(5);try{const s=totals(ctx);w.addText("剩余余额 "+fmt(s.balance));w.addText("今日支出 "+fmt(s.spent));w.addText(s.warning?"账本需检查":"兼容模式");}catch(_){w.addText("账本暂不可读");}return w;}};
 module.exports=run;
