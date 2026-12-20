@@ -1,4 +1,4 @@
-// INAL Flux 1.0 — personal finance: balance, daily flow chart, category analysis, ledger.
+// INAL Flux 1.1 — personal finance: balance, daily flow chart, category analysis, ledger.
 // Design references (information architecture only, no code copied):
 //  - Actual Budget (actualbudget/actual, MIT): account balance first, budget-vs-actual bars.
 //  - Firefly III (firefly-iii/firefly-iii, AGPL-3.0): category breakdown + transaction list.
@@ -12,7 +12,7 @@ function fmtShort(cents){const v=cents/100,a=Math.abs(v);return (v<0?"-":"")+"¥
 function dayKey(t){const d=new Date(t);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function loadLedger(ctx){
   const fm=FileManager.local(),path=fm.joinPath(ctx.dataDir,"ledger.json");
-  if(!fm.fileExists(path))return{dataVersion:1,transactions:[]};
+  if(!fm.fileExists(path)){if(fm.fileExists(path+".bak"))return validImportLedger(JSON.parse(fm.readString(path+".bak")));if(fm.fileExists(path+".tmp"))throw Error("账本需恢复");return{dataVersion:1,transactions:[]};}
   try{const d=JSON.parse(fm.readString(path));if(!Array.isArray(d.transactions))throw 0;return d;}
   catch(e){const bak=path+".bak";if(fm.fileExists(bak))return JSON.parse(fm.readString(bak));throw Error("账本数据损坏，已保留原文件");}
 }
@@ -207,4 +207,105 @@ run.inline=async function(ctx,action){
   else if(action!=="show")throw Error("未知操作");
   return render(ctx);
 };
+
+// CMB import and native widget: no network, no UI, no classification.
+function bankCents(value,optional=false){
+  if(value==null||String(value).trim()===""){if(optional)return null;throw Error("缺少金额");}
+  const s=String(value).trim().replace(/^[¥￥]/,"").replace(/元$/,"").trim();
+  if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(s))throw Error("金额格式无效");
+  const [whole,decimal=""]=s.replace(/,/g,"").split(".");
+  const cents=(Math.abs(Number(whole))*100+Number(decimal.padEnd(2,"0")))*(s.startsWith("-")?-1:1);
+  if(!Number.isSafeInteger(cents)||(!optional&&cents<=0))throw Error("金额超出范围");
+  return cents;
+}
+function bankTime(value,now=new Date()){
+  const s=String(value||"").trim();
+  // ISO timestamps with explicit offset retain that instant.
+  if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(s)){
+    const d=new Date(s);if(!isNaN(d)&&d<=now.getTime()+300000)return d.toISOString();
+    throw Error("交易时间无效");
+  }
+  const m=/^(?:(\d{4})[年/.-])?(\d{1,2})[月/.-](\d{1,2})日?[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+  if(!m)throw Error("交易时间格式无效");
+  const beijingYear=new Date(now.getTime()+8*3600000).getUTCFullYear();
+  for(const y of m[1]?[Number(m[1])]:[beijingYear,beijingYear-1]){
+    const parts=[y,+m[2],+m[3],+m[4],+m[5],+(m[6]||0)];
+    const wall=new Date(Date.UTC(y,parts[1]-1,parts[2],parts[3],parts[4],parts[5]));
+    if([wall.getUTCFullYear(),wall.getUTCMonth()+1,wall.getUTCDate(),wall.getUTCHours(),wall.getUTCMinutes(),wall.getUTCSeconds()].some((v,i)=>v!==parts[i]))continue;
+    const d=new Date(wall.getTime()-8*3600000);
+    if(d<=now.getTime()+300000)return d.toISOString();
+  }
+  throw Error("交易日期无效或在未来");
+}
+function normalizeBank(input,now=new Date()){
+  if(typeof input==="string"){try{input=JSON.parse(input);}catch(e){throw Error("账单参数不是有效字典");}}
+  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("缺少账单字典");
+  const account=String(input.account||"").trim(),raw=String(input.raw||"").trim(),typeRaw=String(input.type||"").trim();
+  if(!/^\d{4}$/.test(account))throw Error("银行卡尾号无效");
+  if(!raw)throw Error("缺少原始短信");
+  let type;
+  if(/^(退款|退货|冲正收入|收入|入账|存入|转入|收款|工资|income)$/.test(typeRaw))type="income";
+  else if(/^(支出|消费|支付|转出|扣款|expense)$/.test(typeRaw))type="expense";
+  else throw Error("未识别交易类型");
+  return {time:bankTime(input.time,now),account,type,typeRaw,amountCents:bankCents(input.amount),balanceCents:bankCents(input.balance,true),detail:String(input.detail||"").trim(),category:"未分类",source:"cmb-shortcut",raw};
+}
+function validImportLedger(ledger){
+  if(!ledger||ledger.dataVersion!==1||!Array.isArray(ledger.transactions)||ledger.transactions.some(t=>!t||typeof t.id!=="string"||!Number.isSafeInteger(t.amountCents)||!["expense","income"].includes(t.type)))throw Error("账本格式异常，未写入");
+  return ledger;
+}
+function importBank(ctx,input){
+  const t=normalizeBank(input),fm=FileManager.local(),p=fm.joinPath(ctx.dataDir,"ledger.json");
+  // Do not overwrite a damaged primary or recover by discarding newer transactions.
+  if(!fm.fileExists(p)&&(fm.fileExists(p+".bak")||fm.fileExists(p+".tmp")))throw Error("账本需恢复，未写入");
+  const old=fm.fileExists(p)?fm.readString(p):null;
+  let ledger=validImportLedger(old===null?{dataVersion:1,transactions:[]}:JSON.parse(old));
+  const duplicate=ledger.transactions.some(x=>x.raw&&String(x.raw).trim()===t.raw&&x.account===t.account);
+  if(duplicate)return {status:"duplicate"};
+  const stem="b"+new Date(t.time).getTime()+"-"+t.account+"-"+t.amountCents;
+  let id=stem,n=1;const ids=new Set(ledger.transactions.map(x=>x.id));while(ids.has(id))id=stem+"-"+n++;
+  ledger.transactions.push({id,...t});
+  if((fm.fileExists(p)?fm.readString(p):null)!==old)throw Error("账本同时更新，请重试");
+  saveLedger(ctx,ledger);
+  return {status:"imported",id};
+}
+function widgetTotals(ctx,now=new Date()){
+  const ledger=loadLedger(ctx),today=new Date(now.getTime()+28800000).toISOString().slice(0,10);
+  let latest=null,spent=0;
+  for(const t of ledger.transactions){
+    const d=new Date(t.time);
+    if(isNaN(d)||d>now)continue;
+    if(t.type==="expense"&&Number.isSafeInteger(t.amountCents)&&new Date(d.getTime()+28800000).toISOString().slice(0,10)===today)spent+=t.amountCents;
+    if(Number.isSafeInteger(t.balanceCents)&&(!latest||d>=new Date(latest.time)))latest=t;
+  }
+  return {balance:latest?latest.balanceCents:null,spent:ledger.transactions.length?spent:null,lastTime:latest?latest.time:null};
+}
+run.action=async function(ctx,action,payload){
+  if(action==="validate"){normalizeBank(payload);return {status:"valid",written:false};}
+  if(action==="import")return importBank(ctx,payload);
+  if(action==="read")return widgetTotals(ctx);
+  throw Error("未知 Flux Action");
+};
+run.widget=async function(ctx,family){
+  const w=new ListWidget(),ink=Color.dynamic(new Color("#17202C"),new Color("#E9EFF6")),muted=Color.dynamic(new Color("#627080"),new Color("#A0AABA"));
+  const blue=Color.dynamic(new Color("#4576C5"),new Color("#82AFFF")),mint=Color.dynamic(new Color("#258C78"),new Color("#65D6BF"));
+  w.backgroundColor=Color.dynamic(new Color("#FAFAFC"),new Color("#17191E"));
+  w.setPadding(14,14,14,14);
+  const s=widgetTotals(ctx);
+  function line(stack,label,value,color,size){
+    const l=stack.addText(label);l.font=Font.systemFont(11);l.textColor=muted;
+    const a=stack.addText(value===null?"—":fmt(value));a.font=Font.semiboldSystemFont(size);a.textColor=color;a.lineLimit=1;a.minimumScaleFactor=0.55;
+  }
+  const title=w.addText("Flux");title.font=Font.semiboldSystemFont(12);title.textColor=ink;
+  w.addSpacer();
+  if(family==="medium"||family==="large"||family==="extraLarge"){
+    const row=w.addStack();row.layoutHorizontally();const a=row.addStack();a.layoutVertically();line(a,"剩余余额",s.balance,blue,26);row.addSpacer();const b=row.addStack();b.layoutVertically();line(b,"今日支出",s.spent,mint,26);
+  }else{
+    line(w,"剩余余额",s.balance,blue,24);w.addSpacer(7);line(w,"今日支出",s.spent,mint,19);
+  }
+  w.addSpacer();
+  const footer=w.addText(s.lastTime?"余额截至 "+new Date(new Date(s.lastTime).getTime()+28800000).toISOString().slice(5,16).replace("T"," ")+" · 北京时间":"等待银行账单");
+  footer.font=Font.systemFont(9);footer.textColor=muted;footer.lineLimit=1;footer.minimumScaleFactor=.6;
+  return w;
+};
+
 module.exports=run;
