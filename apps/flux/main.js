@@ -283,9 +283,16 @@ run.action=async function(ctx,action,payload){
   if(action==="validate"){normalizeBank(payload);return {status:"valid",written:false};}
   if(action==="import")return importBank(ctx,payload);
   if(action==="read")return widgetTotals(ctx);
+  if(action==="widget-check"){
+    const checks={};
+    for(const family of ["small","medium"]){
+      try{await renderFluxWidget(ctx,family);checks[family]="ok";}catch(e){checks[family]=String(e).slice(0,200);}
+    }
+    return checks;
+  }
   throw Error("未知 Flux Action");
 };
-run.widget=async function(ctx,family){
+async function renderFluxWidget(ctx,family){
   const w=new ListWidget(),ink=Color.dynamic(new Color("#17202C"),new Color("#E9EFF6")),muted=Color.dynamic(new Color("#627080"),new Color("#A0AABA"));
   const blue=Color.dynamic(new Color("#4576C5"),new Color("#82AFFF")),mint=Color.dynamic(new Color("#258C78"),new Color("#65D6BF"));
   w.backgroundColor=Color.dynamic(new Color("#FAFAFC"),new Color("#17191E"));
@@ -296,16 +303,35 @@ run.widget=async function(ctx,family){
     const a=stack.addText(value===null?"—":fmt(value));a.font=Font.semiboldSystemFont(size);a.textColor=color;a.lineLimit=1;a.minimumScaleFactor=0.55;
   }
   const title=w.addText("Flux");title.font=Font.semiboldSystemFont(12);title.textColor=ink;
-  w.addSpacer();
+  w.addSpacer(8);
   if(family==="medium"||family==="large"||family==="extraLarge"){
-    const row=w.addStack();row.layoutHorizontally();const a=row.addStack();a.layoutVertically();line(a,"剩余余额",s.balance,blue,26);row.addSpacer();const b=row.addStack();b.layoutVertically();line(b,"今日支出",s.spent,mint,26);
+    const row=w.addStack();row.layoutHorizontally();const a=row.addStack();a.layoutVertically();line(a,"剩余余额",s.balance,blue,26);row.addSpacer(12);const b=row.addStack();b.layoutVertically();line(b,"今日支出",s.spent,mint,26);
   }else{
     line(w,"剩余余额",s.balance,blue,24);w.addSpacer(7);line(w,"今日支出",s.spent,mint,19);
   }
-  w.addSpacer();
+  w.addSpacer(6);
   const footer=w.addText(s.lastTime?"余额截至 "+new Date(new Date(s.lastTime).getTime()+28800000).toISOString().slice(5,16).replace("T"," ")+" · 北京时间":"等待银行账单");
   footer.font=Font.systemFont(9);footer.textColor=muted;footer.lineLimit=1;footer.minimumScaleFactor=.6;
   return w;
+}
+run.widget=async function(ctx,family){
+  try{return await renderFluxWidget(ctx,family);}
+  catch(e){
+    // Keep the basic data visible even when a native style API fails.
+    const w=new ListWidget();
+    w.addText("Flux");
+    w.addSpacer(6);
+    let totals;
+    try{totals=widgetTotals(ctx);}catch(err){w.addText("账本暂不可读");return w;}
+    w.addText("剩余余额");
+    w.addText(totals.balance===null?"—":fmt(totals.balance)).font=Font.boldSystemFont(20);
+    w.addSpacer(6);
+    w.addText("今日支出");
+    w.addText(totals.spent===null?"—":fmt(totals.spent)).font=Font.boldSystemFont(18);
+    w.addText("兼容模式").font=Font.systemFont(9);
+    // Diagnostic Action returns native exception; avoid exposing it on Home Screen.
+    return w;
+  }
 };
 
 module.exports=run;
