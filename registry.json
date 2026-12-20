@@ -45,6 +45,21 @@
       "storageDescription": "本机按仓库及身份隔离的缓存；令牌与待寄信件存 Keychain。",
       "networkDescription": "私有 GitHub 仓库同步需要网络；离线可读取缓存。",
       "hubMode": "inline"
+    },
+    {
+      "id": "intelligence",
+      "name": "Intelligence",
+      "description": "INAL 本地文件管理与 AI 对话",
+      "version": "0.1.1",
+      "commit": "c2a235bb3f8f3217b9b42209bb483ca04127102a",
+      "entry": "apps/intelligence/main.js",
+      "icon": "grid",
+      "publishedAt": "2026-12-20",
+      "changelog": "首次商店预览版。支持离线文件管理、回收站、对话及逐项授权的文件工具。Nexus 0.3.9 支持应用草稿启用和恢复。真机待验收。",
+      "packageSizeBytes": 61083,
+      "storageDescription": "工作区、对话与备份保存在本机 data/intelligence。API Key 存入 Keychain。卸载保留数据。",
+      "networkDescription": "安装与更新需联网。文件管理可离线使用。模型服务由用户配置，发送前可核对消息与引用内容。",
+      "hubMode": "inline"
     }
   ]
 }
