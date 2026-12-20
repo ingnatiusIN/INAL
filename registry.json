@@ -34,16 +34,16 @@
     {
       "id": "whisper",
       "name": "Whisper",
-      "description": "明信片情侣留言 · 桌面小组件",
-      "version": "1.0.0",
-      "commit": "dc410dd54709d7bd9b592299b45cf45b058d3405",
+      "description": "Paper · 两个人的全屏留言空间",
+      "version": "2.0.0",
+      "commit": "537950ca96d2402ac25a646eb5ee08db389c5096",
       "entry": "apps/whisper/main.js",
       "icon": "book",
       "publishedAt": "2026-12-20",
-      "changelog": "首次发布：明信片留言、快捷留言、私有仓库同步、桌面小组件。",
-      "packageSizeBytes": 10697,
-      "storageDescription": "设置与缓存保存在设备本地；令牌存 Keychain。",
-      "networkDescription": "留言同步需要网络（私有 GitHub 仓库）。",
+      "changelog": "全屏 Horizon × Paper，双向信件翻页、手势书写与装信寄出、动态主题小组件；私有仓库校验、离线缓存及失败重试。",
+      "packageSizeBytes": 26890,
+      "storageDescription": "本机按仓库及身份隔离的缓存；令牌与待寄信件存 Keychain。",
+      "networkDescription": "私有 GitHub 仓库同步需要网络；离线可读取缓存。",
       "hubMode": "inline"
     }
   ]
