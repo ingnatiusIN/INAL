@@ -19,3 +19,6 @@
 - [ ] 真实招行短信触发快捷指令后，Flux 流水出现该笔且余额正确
 - [ ] 手动记账弹窗输入后列表更新
 - [ ] 深浅色、7/30/90 天切换正常
+
+## 1.1.0 统一入口（Origin 0.2.0 / Nexus 0.3.7）
+Widget：选择 Origin，Parameter = widget/flux，小号和中号展示银行最新余额、北京时间今日支出。初版仅数字，不含趋势图或点击跳转；iOS 决定刷新频率。Action：字典 {route:"action/flux/import",payload:{time,account,type,amount,balance,detail,raw}}；action/flux/validate 使用同样 payload、仅校验不写入；action/flux/read 只读统计。输入时间按北京时间解析（含年份优先，缺年取最近非未来的匹配日期），退款作为收入方向并保留 typeRaw；新记录 category 为未分类；原短信和原始详情本地保留。旧主界面仍为 1.0 设计，后续单独重做。旧独立导入脚本不变，不应与新入口同时写 Flux 账本；原独立招行账本可继续保留。未迁移任何历史账单。暂存备份与损坏账本拒写，尚无跨进程事务锁；真机待验证。
