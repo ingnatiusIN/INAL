@@ -15,6 +15,36 @@
       "storageDescription": "计数保存在设备本地 data/demo/counter.json；卸载保留数据。",
       "networkDescription": "安装时需要网络；安装后可完全离线运行。",
       "hubMode": "inline"
+    },
+    {
+      "id": "flux",
+      "name": "Flux",
+      "description": "钱河记账 · 招行短信自动入账",
+      "version": "1.0.0",
+      "commit": "dc410dd54709d7bd9b592299b45cf45b058d3405",
+      "entry": "apps/flux/main.js",
+      "icon": "wallet",
+      "publishedAt": "2026-12-20",
+      "changelog": "首次发布：钱河可视化、每日折线、分类支流、单笔流水、招行快捷指令自动导入。",
+      "packageSizeBytes": 16857,
+      "storageDescription": "账本保存在设备本地 data/flux/ledger.json；卸载保留数据。",
+      "networkDescription": "安装时需要网络；安装后可完全离线运行。",
+      "hubMode": "inline"
+    },
+    {
+      "id": "whisper",
+      "name": "Whisper",
+      "description": "明信片情侣留言 · 桌面小组件",
+      "version": "1.0.0",
+      "commit": "dc410dd54709d7bd9b592299b45cf45b058d3405",
+      "entry": "apps/whisper/main.js",
+      "icon": "heart",
+      "publishedAt": "2026-12-20",
+      "changelog": "首次发布：明信片留言、快捷留言、私有仓库同步、桌面小组件。",
+      "packageSizeBytes": 10697,
+      "storageDescription": "设置与缓存保存在设备本地；令牌存 Keychain。",
+      "networkDescription": "留言同步需要网络（私有 GitHub 仓库）。",
+      "hubMode": "inline"
     }
   ]
 }
