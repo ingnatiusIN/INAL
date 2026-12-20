@@ -5,8 +5,8 @@ const flux=registry.apps.find(a=>a.id==="flux"),root="/docs/INAL-Hub",system=roo
 const disk=new Map([[system+"/nexus-state.json",JSON.stringify({current:manifest})],[system+"/nexus-"+manifest.commit+".js",nexus],[root+"/installed.json",JSON.stringify({flux:{current:flux}})],[app,source],[root+"/registry.json","broken"]]),dirs=new Set(["/docs",root,system,root+"/programs",root+"/data",root+"/data/flux"]);
 const fm={documentsDirectory:()=>"/docs",joinPath:(a,b)=>a+"/"+b,fileExists:p=>disk.has(p)||dirs.has(p),createDirectory:p=>dirs.add(p),readString:p=>{if(!disk.has(p))throw Error("missing "+p);return disk.get(p);},writeString:(p,v)=>disk.set(p,v),remove:p=>disk.delete(p),copy:(p,q)=>disk.set(q,disk.get(p)),move:(p,q)=>{disk.set(q,disk.get(p));disk.delete(p);}};
 class W{constructor(){this.items=[];}addText(x){this.items.push(x);return{};}addSpacer(){}setPadding(){}addStack(){const w=new W();this.items.push(w);return w;}layoutHorizontally(){}layoutVertically(){}addImage(){return{};}}
-class C{constructor(s){this.s=s;}}
-const FileManager={local:()=>fm},Font={boldSystemFont:()=>({}),systemFont:()=>({})},Device={isUsingDarkAppearance:()=>false},fail=()=>{throw Error("Unexpected network or UI");};
+class C{constructor(s){this.s=s;}static dynamic(light,dark){return{light:light.s,dark:dark.s};}}
+const FileManager={local:()=>fm},Font={boldSystemFont:()=>({}),systemFont:()=>({})},Device={isUsingDarkAppearance:()=>{throw Error("Do not sample widget appearance");}},fail=()=>{throw Error("Unexpected network or UI");};
 async function execute(parameter,widgetParameter){
  let result,widget,complete=false;
  const config={runsInWidget:!!widgetParameter,widgetFamily:"small"},args={shortcutParameter:parameter,widgetParameter},Script={setShortcutOutput:x=>result=x,setWidget:x=>widget=x,complete:()=>complete=true};
