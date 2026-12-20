@@ -19,16 +19,16 @@
     {
       "id": "flux",
       "name": "Flux",
-      "description": "钱河记账 · 招行短信自动入账",
-      "version": "1.1.1",
-      "commit": "f951a878b48f13436c025d2ca9fbfaf4e46059f3",
+      "description": "轻量自动记账 · 余额、支出与流水",
+      "version": "2.0.0",
+      "commit": "aff83632c92e8050d266f1b3cb9b544a2fa4b57c",
       "entry": "apps/flux/main.js",
       "icon": "wallet",
       "publishedAt": "2026-12-20",
-      "changelog": "小组件增加明确间距、兼容模式与 widget-check 诊断；账本及导入逻辑不变。",
-      "packageSizeBytes": 24642,
-      "storageDescription": "账本保存在设备本地 data/flux/ledger.json；卸载保留数据。",
-      "networkDescription": "安装时需要网络；安装后可完全离线运行。",
+      "changelog": "晴蓝×薄荷单页看板，近7天/自然月/全部，独立曲线交互，暂停分类与分析，统一 Widget/Action，批量导入校验，兼容旧账本。",
+      "packageSizeBytes": 27394,
+      "storageDescription": "本机 data/flux/ledger.json（schema 1）及备份，旧记录保留。",
+      "networkDescription": "安装/更新时联网，账本、统计、组件及导入完全离线。",
       "hubMode": "inline"
     },
     {
