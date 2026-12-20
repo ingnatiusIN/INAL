@@ -38,7 +38,7 @@
       "version": "1.0.0",
       "commit": "dc410dd54709d7bd9b592299b45cf45b058d3405",
       "entry": "apps/whisper/main.js",
-      "icon": "heart",
+      "icon": "book",
       "publishedAt": "2026-12-20",
       "changelog": "首次发布：明信片留言、快捷留言、私有仓库同步、桌面小组件。",
       "packageSizeBytes": 10697,
