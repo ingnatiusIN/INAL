@@ -253,7 +253,7 @@ function hubDocument(model, page) {
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline data-can-back':'')+(page.returning?' data-returning':'')+(page.entering?' data-entering':'')+'>'+body+'</main>'+(inline?'':'<div class="brand" aria-hidden="true"><b>LUMEN</b><small>INAL 0.3</small></div>')+'<div id="return-preview" aria-hidden="true" inert hidden></div>'+(inline?'<template id="return-template">'+hubMarkup(model,tab)+'</template>':'')+'<div id="status" role="status" aria-live="polite" data-kind="'+(page.messageType==="error"?"error":"ok")+'"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+(page.retryOp?' <button class="retry" data-command="'+escape(page.retryOp)+'" data-id="'+escape(page.retryId||"")+'">重试 ›</button>':'')+'</div><nav id="hub-nav" aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')(('+ionicSwipeMotion.toString()+')());</script></body></html>';
 }
 
-// INAL Nexus v0.2.6 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.3.7 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -337,6 +337,24 @@ const bundledRegistry = {
     }
   ]
 };
+if(ctx.mode==="widget"||ctx.mode==="action"){
+  const match=ctx.mode==="widget"?/^widget\/([a-z0-9-]+)$/.exec(ctx.route):/^action\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(ctx.route);
+  if(!match)throw Error("入口参数无效");
+  const installed=read(statePath,{});
+  const id=match[1];
+  if(!Object.prototype.hasOwnProperty.call(installed,id))throw Error("应用尚未安装");
+  const a=validate(installed[id].current);
+  if(a.id!==id)throw Error("应用 ID 不匹配");
+  const run=importModule(modulePath(a));
+  if(typeof run!=="function")throw Error("应用入口无效");
+  const handler=ctx.mode==="widget"?run.widget:run.action;
+  if(typeof handler!=="function")throw Error("应用尚未支持此入口");
+  const dir=fm.joinPath(data,id);
+  if(!fm.fileExists(dir))fm.createDirectory(dir,true);
+  const appCtx={id,version:a.version,dataDir:dir};
+  if(ctx.mode==="widget")return await handler(appCtx,ctx.widgetFamily);
+  return await handler(appCtx,match[2],ctx.payload);
+}
 let registry = read(cachePath, bundledRegistry);
 // Fill older cached metadata only for exactly the same pinned version.
 registry.apps = registry.apps.map(a => Object.assign({},bundledRegistry.apps.find(b=>b.id===a.id&&b.commit===a.commit)||{},a));
