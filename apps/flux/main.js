@@ -1,4 +1,4 @@
-// INAL Flux 2.0.1 — local bank ledger, schema 1 retained.
+// INAL Flux 2.0.2 — local bank ledger, schema 1 retained.
 const DAY=86400000,ZONE=28800000;
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function fmt(c){if(c==null)return "—";const a=Math.abs(c);return(c<0?"−":"")+"¥"+Math.floor(a/100).toLocaleString("en-US")+"."+String(a%100).padStart(2,"0");}
@@ -207,15 +207,46 @@ function nativeChart(points,key,color,muted,width,height){
  });
  return dc.getImage();
 }
+// Dynamic colors are resolved by the system, rather than sampling the widget process appearance.
+function widgetPalette(){
+ const c=(a,b)=>Color.dynamic(new Color(a),new Color(b));
+ return{paper:c("#F4F4F5","#1C1C1E"),ink:c("#151515","#F5F5F7"),muted:c("#737373","#A1A1AA")};
+}
 async function renderWidget(ctx,family){
- const l=storage(ctx).load(),s=calculate(l.ledger,{mode:"week"}),dark=Device.isUsingDarkAppearance(),w=new ListWidget(),c=(a,b)=>new Color(dark?b:a),blue=c("#4576C5","#82AFFF"),mint=c("#258C78","#65D6BF"),muted=c("#657181","#A0AABA"),ink=c("#17202C","#E9EFF6");w.backgroundColor=c("#FAFAFC","#17191E");w.setPadding(12,14,12,14);let warning="";
- function text(stack,t,size,col,bold=false){const x=stack.addText(t);x.font=bold?Font.boldSystemFont(size):Font.systemFont(size);x.textColor=col;x.lineLimit=1;x.minimumScaleFactor=.55;}
- function metric(stack,label,v,key,color,size,graph){text(stack,label,10,muted);text(stack,fmt(v),size,color,true);if(graph)try{const image=nativeChart(s.points,key,color,muted,112,29);if(image){stack.addSpacer(4);const im=stack.addImage(image);im.imageSize=new Size(112,29);}}catch(e){warning="曲线兼容模式";}}
- text(w,"Flux"+(s.account?" · "+s.account:""),12,ink,true);w.addSpacer(7);
- if(["medium","large","extraLarge"].includes(family)){const row=w.addStack();row.layoutHorizontally();const a=row.addStack();a.layoutVertically();metric(a,"剩余余额",s.rangeBalance,"balance",blue,25,true);row.addSpacer(14);const b=row.addStack();b.layoutVertically();metric(b,"今日已记录支出",s.todaySpent,"spent",mint,25,true);}
- else{metric(w,"剩余余额",s.rangeBalance,"balance",blue,23,false);w.addSpacer(6);metric(w,"今日已记录支出",s.todaySpent,"spent",mint,19,false);}
- w.addSpacer(7);text(w,l.warning?"账本需检查":s.rangeBalanceTime?"报告 "+stamp(s.rangeBalanceTime).slice(5):"等待银行账单",9,muted);
+ const l=storage(ctx).load(),s=calculate(l.ledger,{mode:"week"}),w=new ListWidget(),{paper,ink,muted}=widgetPalette();
+ w.backgroundColor=paper;w.setPadding(15,15,14,15);let warning="";
+ function text(stack,t,size,col,bold=false){const x=stack.addText(t);x.font=bold?Font.boldSystemFont(size):Font.systemFont(size);x.textColor=col;x.lineLimit=1;x.minimumScaleFactor=.48;return x;}
+ const report=s.rangeBalanceTime?stamp(s.rangeBalanceTime):null;
+ const caption=l.warning?"账本需检查":report?Number(report.slice(5,7))+"月"+Number(report.slice(8,10))+"日 "+report.slice(11):"等待银行账单";
+ const wide=["medium","large","extraLarge"].includes(family);
+ const header=w.addStack();header.layoutHorizontally();text(header,"Flux",14,muted,true);
+ if(wide&&s.account){header.addSpacer(8);text(header,"尾号 "+s.account,11,muted);}
+ w.addSpacer(10);
+ if(wide){
+  const row=w.addStack();row.layoutHorizontally();
+  function metric(label,v,key,col){const stack=row.addStack();stack.layoutVertically();text(stack,label,11,muted);stack.addSpacer(3);text(stack,fmt(v),29,ink,true);try{
+    // DrawContext resolves colors at drawing time. Use chart colors readable in either theme.
+    const image=nativeChart(s.points,key,new Color(col),new Color("#92929A"),112,27);
+    if(image){stack.addSpacer(4);const im=stack.addImage(image);im.imageSize=new Size(112,27);}
+   }catch(e){warning="曲线兼容模式";}}
+  metric("账户余额",s.rangeBalance,"balance","#628BCB");row.addSpacer(16);metric("今日支出",s.todaySpent,"spent","#43A891");
+ }else{
+  text(w,"账户余额",12,muted);w.addSpacer(3);
+  text(w,fmt(s.rangeBalance),36,ink,true);w.addSpacer(3);
+  if(s.account)text(w,"储蓄卡 · "+s.account,11,muted);
+  w.addSpacer(9);
+  const row=w.addStack();row.layoutHorizontally();text(row,"今日支出",11,muted);row.addSpacer();text(row,fmt(s.todaySpent),14,ink,true);
+ }
+ w.addSpacer(5);text(w,caption,10,muted);
  return{widget:w,warning};
 }
-run.widget=async function(ctx,family){try{return(await renderWidget(ctx,family)).widget;}catch(e){const w=new ListWidget();w.addText("Flux");w.addSpacer(5);try{const s=totals(ctx);w.addText("剩余余额 "+fmt(s.balance));w.addText("今日支出 "+fmt(s.spent));w.addText(s.warning?"账本需检查":"兼容模式");}catch(_){w.addText("账本暂不可读");}return w;}};
+run.widget=async function(ctx,family){
+ try{return(await renderWidget(ctx,family)).widget;}
+ catch(e){
+  const w=new ListWidget();
+  try{const p=widgetPalette();w.backgroundColor=p.paper;const title=w.addText("Flux");title.textColor=p.muted;w.addSpacer(5);const s=totals(ctx);const balance=w.addText(fmt(s.balance));balance.textColor=p.ink;balance.font=Font.boldSystemFont(25);const spent=w.addText("今日支出 "+fmt(s.spent));spent.textColor=p.ink;const note=w.addText(s.warning?"账本需检查":"兼容模式");note.textColor=p.muted;}
+  catch(_){w.addText("账本或组件暂不可用");}
+  return w;
+ }
+};
 module.exports=run;
