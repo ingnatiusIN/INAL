@@ -1,7 +1,7 @@
-// INAL Flux 2.0 — local bank ledger, schema 1 retained.
+// INAL Flux 2.0.1 — local bank ledger, schema 1 retained.
 const DAY=86400000,ZONE=28800000;
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function fmt(c){if(c==null)return "—";return(c<0?"−":"")+"¥"+(Math.abs(c)/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fmt(c){if(c==null)return "—";const a=Math.abs(c);return(c<0?"−":"")+"¥"+Math.floor(a/100).toLocaleString("en-US")+"."+String(a%100).padStart(2,"0");}
 function day(t){return Math.floor((new Date(t).getTime()+ZONE)/DAY);}
 function dateKey(d){return new Date(d*DAY).toISOString().slice(0,10);}
 function monthKey(d){return dateKey(d).slice(0,7);}
@@ -110,7 +110,7 @@ function calculate(ledger,ui,now=new Date()){
  for(const t of banks){const d=day(t.time),m=monthKey(d),v=t.type==="expense"?t.amountCents:0;byDay.set(d,add(byDay.get(d)||0,v));byMonth.set(m,add(byMonth.get(m)||0,v));}
  let start=today-6,end=today,monthly=false;
  if(u.mode==="month"){start=monthStart(u.month);end=Math.min(today,monthStart(shiftMonth(u.month,1))-1);}
- if(u.mode==="all"){start=monthStart(monthKey(banks.length?day(banks[0].time):today));monthly=true;}
+ if(u.mode==="all"){start=monthStart(monthKey(sorted.length?day(sorted[0].time):today));monthly=true;}
  const points=[],balancePoints=snapshots.filter(t=>String(t.account)===account);let bi=0,last=null;
  function avg(k){let total=0,count=0;if(monthly){if(k===current)return null;for(let i=0;i<3;i++){const x=shiftMonth(k,-i);if(byMonth.has(x)){total=add(total,byMonth.get(x));count++;}}}else{if(k===today)return null;for(let i=0;i<7;i++)if(byDay.has(k-i)){total=add(total,byDay.get(k-i));count++;}}return count>=2?Math.round(total/count):null;}
  for(let d=start;d<=end;){const m=monthKey(d),stop=monthly?Math.min(end,monthStart(shiftMonth(m,1))-1):d;
@@ -137,7 +137,7 @@ function chart(points,key,monthly){
   if(!j&&(p.partial||(!prev&&!next)))paths+='<circle cx="'+p.x+'" cy="'+p.y+'" r="3" fill="'+(p.partial?"var(--paper)":color)+'" stroke="'+color+'" stroke-width="1.6"/>';
  });}
  const ticks=[0,Math.floor((points.length-1)/2),points.length-1].filter((v,i,a)=>v>=0&&a.indexOf(v)===i);
- const labels=ticks.map((i,j)=>'<text x="'+g.x(i)+'" y="141" text-anchor="'+(ticks.length===1?"middle":j===0?"start":j===ticks.length-1?"end":"middle")+'" fill="var(--muted)" font-size="10">'+esc(monthly?points[i].label:points[i].label.slice(5))+'</text>').join("");
+ const labels=ticks.map((i,j)=>'<text x="'+g.x(i)+'" y="141" text-anchor="'+(ticks.length===1?"middle":j===0?"start":j===ticks.length-1?"end":"middle")+'" fill="var(--muted)" font-size="10">'+esc(monthly?points[i].label:points[i].partial?"今天":points[i].label.slice(5))+'</text>').join("");
  const info=points.map((p,i)=>({label:p.label,value:fmt(p[key]),avg:fmt(p.avg),time:p.balanceTime?stamp(p.balanceTime):"",partial:p.partial,x:g.x(i),y:g.series[0][i]?g.series[0][i].y:null}));
  const grid=[12,49,86,124].map(y=>'<line x1="8" x2="312" y1="'+y+'" y2="'+y+'" stroke="var(--line)" stroke-dasharray="2 4"/>').join("");
  return '<div class="fx-graph" data-no-edge-back data-kind="'+key+'" data-points="'+esc(JSON.stringify(info))+'" tabindex="0" role="group" aria-label="曲线，滑动查看数据"><svg viewBox="0 0 320 146" aria-hidden="true">'+grid+paths+labels+(!g.series[0].some(Boolean)?'<text x="160" y="76" text-anchor="middle" fill="var(--muted)" font-size="12">暂无记录</text>':"")+'<g class="fx-cursor" visibility="hidden"><line x1="0" x2="0" y1="9" y2="124" stroke="var(--muted)" stroke-dasharray="3 3"/><circle r="4" fill="var(--paper)" stroke="'+primary+'" stroke-width="2"/></g></svg></div>';
@@ -182,7 +182,7 @@ function changeUI(u,action,now=new Date()){
 }
 async function run(ctx){
  const web=new WebView();let closed=false,wake=null,queued=null,busy=false;
- web.shouldAllowRequest=req=>{const m=/^https:\/\/inal\.invalid\/flux\/([a-z-]+)$/.exec(String(req.url||""));if(m&&!busy&&!closed){busy=true;if(wake){const deliver=wake;wake=null;deliver(m[1]);}else queued=m[1];}return false;};
+ web.shouldAllowRequest=req=>{const url=String(req.url||"");if(!url.startsWith("https://inal.invalid/flux/"))return true;const m=/^https:\/\/inal\.invalid\/flux\/([a-z-]+)$/.exec(url);if(m&&!busy&&!closed){busy=true;if(wake){const deliver=wake;wake=null;deliver(m[1]);}else queued=m[1];}return false;};
  function page(){return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><style>body{background:#fafafc;margin:0;padding:max(108px,calc(env(safe-area-inset-top,0px) + 66px)) 20px 32px}@media(prefers-color-scheme:dark){body{background:#17191e;color:#e9eff6}}h1{font:650 30px -apple-system,sans-serif;margin:0 0 20px}</style><body><h1>Flux</h1>'+render(ctx)+'<script>document.addEventListener("click",function(e){var b=e.target.closest("button[data-app-action]");if(b&&!b.disabled)location.href="https://inal.invalid/flux/"+b.dataset.appAction;});</script></body></html>';}
  await web.loadHTML(page());const dismissed=web.present(true).then(()=>{closed=true;return null;});
  while(!closed){const action=await Promise.race([dismissed,queued?Promise.resolve(queued):new Promise(r=>wake=r)]);queued=null;if(!action||closed)return;const u=changeUI(getUI(ctx),action);if(action!=="refresh")saveUI(ctx,u);await web.loadHTML(page());busy=false;}
