@@ -1,4 +1,4 @@
-// INAL Origin v0.1.0
+// INAL Origin v0.2.0
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
 const root = fm.joinPath(fm.documentsDirectory(), "INAL-Hub");
@@ -78,20 +78,20 @@ async function install() {
   }finally{if(fm.fileExists(stage))fm.remove(stage);}
   await say("安装完成","Nexus "+m.version);
 }
-async function launch(route) {
+async function launch(route, mode = "app", payload = null) {
   if(!state)throw new Error("尚未安装 Nexus");
   const path=localPath(state.current);
   if(!fm.fileExists(path))throw new Error("本地 Nexus 文件缺失");
   const run=importModule(path);
   if(typeof run!=="function")throw new Error("Nexus 入口无效");
   let recovery=false;
-  await run({route,version:state.current.version,requestRecovery:()=>{recovery=true;},recoveryRequested:()=>recovery});
-  return recovery;
+  const result=await run({route,mode,payload,widgetFamily:mode==="widget"?config.widgetFamily:null,version:state.current.version,requestRecovery:()=>{recovery=true;},recoveryRequested:()=>recovery});
+  return mode==="app"?recovery:result;
 }
 async function recovery() {
   while(true) {
     const a=new Alert();a.title="INAL Origin";
-    a.message="引导核心 0.1.0\nNexus："+(state?state.current.version:"未安装")+
+    a.message="引导核心 0.2.0\nNexus："+(state?state.current.version:"未安装")+
       "\n备用："+(state&&state.previous?state.previous.version:"无")+(fault?"\n最近错误："+fault:"");
     const jobs=[];
     function add(label,fn){a.addAction(label);jobs.push(fn);}
@@ -109,9 +109,35 @@ async function recovery() {
     catch(e){fault=String(e);await say("操作失败",fault);}
   }
 }
-const route=typeof args.shortcutParameter==="string"?args.shortcutParameter.trim()||"hub":"hub";
+// Widgets and actions never install, update, or open a recovery menu.
+const parameter=config.runsInWidget?null:args.shortcutParameter;
+let request=parameter;
+if(typeof parameter==="string"&&parameter.trim().startsWith("{")){
+  try{request=JSON.parse(parameter);}catch(e){throw new Error("快捷指令参数格式无效");}
+}
+const route=typeof request==="string"?request.trim()||"hub":
+  request&&typeof request==="object"&&typeof request.route==="string"?request.route.trim():"hub";
 if(config.runsInWidget){
-  const w=new ListWidget();w.addText("INAL");w.addText("暂未支持组件入口");Script.setWidget(w);
+  try{
+    const widgetRoute=String(args.widgetParameter||"").trim();
+    if(!/^widget\/[a-z0-9-]+$/.test(widgetRoute))throw new Error("请设置 Parameter：widget/应用ID");
+    const widget=await launch(widgetRoute,"widget");
+    if(!widget)throw new Error("应用未返回小组件，请更新 Nexus 与应用");
+    Script.setWidget(widget);
+  }catch(e){
+    const w=new ListWidget();w.addText("INAL");w.addText("组件暂不可用");
+    w.addText("检查参数、应用安装及版本");
+    Script.setWidget(w);
+  }
+}else if(/^action\//.test(route)){
+  if(!/^action\/[a-z0-9-]+\/[a-z0-9-]+$/.test(route))throw new Error("Action 路由无效");
+  const result=await launch(route,"action",request&&typeof request==="object"?request.payload:null);
+  if(result===undefined)throw new Error("Action 无返回值，请更新 Nexus 与应用");
+  Script.setShortcutOutput({ok:true,result});
+}else if(request&&typeof request==="object"){
+  throw new Error("字典参数仅支持 Action");
+}else if(/^widget\//.test(route)){
+  throw new Error("Widget 路由仅支持小组件环境");
 }else if(route==="recovery"){
   await recovery();
 }else{
