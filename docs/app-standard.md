@@ -16,3 +16,6 @@ packageSizeBytes 为该版本固定 commit 对应的全部实际下载安装程�
 
 ## 内嵌应用入口（Nexus 0.2.2）
 保留 module.exports 的异步独立运行函数；可在该函数上定义 inline(ctx, action) 异步方法并在清单设置 hubMode: "inline"。首次打开传入 action="show"；方法返回可信本地 HTML 片段。使用 data-app-action 属性标记按钮，值限小写字母、数字和连字符；应用自行校验命令和参数。返回应用中心由 Hub 提供统一按钮，不自行 present/关闭 WebView，不执行 Script.complete()。内嵌页面不引入外部脚本、事件属性或远程资源，对不可信内容做 HTML 转义。直接启动仍调用原有函数。此为初版内嵌接口，后续复杂应用的隔离样式、表单及数据传输契约需单独设计。
+
+## 统一入口（Origin 0.2.0 / Nexus 0.3.7）
+小组件选择 Origin，Parameter 为 widget/<id>，仅在 widget 环境调用已安装应用的 run.widget(ctx, family)，返回原生 ListWidget，由 Origin 设置。快捷指令选择 Origin，Parameter 为 action/<id>/<name> 文本（无参数）或字典 {route, payload}（也支持 JSON 文本），调用 run.action(ctx, name, payload)，返回可序列化值，由 Origin 设置 {ok:true,result}；失败抛错。两类入口只读取本地 installed.json，加载固定 commit 的应用，不加载 Hub、不检查更新；应用自行决定联网行为。不得弹窗、present WebView 或 Script.complete()。测试 demo 1.2.0：widget/demo、action/demo/ping、action/demo/read；不写计数文件。Origin 升级需一次手动替换，Nexus 与应用后续正常更新。组件实际刷新由 iOS 调度。真机待验收。Flux 账本和旧快捷指令本次不变。
