@@ -1,4 +1,4 @@
-// INAL Nexus v0.3.7 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.3.9 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -39,6 +39,23 @@ function validate(a) {
 function modulePath(a) {
   validate(a);
   return fm.joinPath(programs, a.id + "-" + a.commit + ".js");
+}
+// Resolve overlays only when launching. Install and integrity checks always use the pinned file.
+function overlay(a) {
+  validate(a);
+  if(a.id==="intelligence")return null;
+  const dir=fm.joinPath(root,"local-versions/"+a.id);
+  const state=read(fm.joinPath(dir,"active.json"),null);
+  if(!state||state.enabled===false)return null;
+  if(state.enabled!==true||state.base!==a.commit||!/^[a-z0-9]+-[a-z0-9]+$/.test(state.rev))
+    throw Error("本地版本与上游不一致，请使用 Intelligence 恢复原版");
+  const path=fm.joinPath(dir,state.rev+".js");
+  if(!fm.fileExists(path))throw Error("本地版本缺失，请使用 Intelligence 恢复原版");
+  return path;
+}
+function protectLocal(id) {
+  if(Object.prototype.hasOwnProperty.call(installed,id)&&overlay(installed[id].current))
+    throw Error("本地修改版已保留。若要切换、更新或卸载，请先在 Intelligence 的版本页恢复原版。");
 }
 async function fetchText(url) {
   const r = new Request(url);
@@ -90,7 +107,7 @@ if(ctx.mode==="widget"||ctx.mode==="action"){
   if(!Object.prototype.hasOwnProperty.call(installed,id))throw Error("应用尚未安装");
   const a=validate(installed[id].current);
   if(a.id!==id)throw Error("应用 ID 不匹配");
-  const run=importModule(modulePath(a));
+  const run=importModule(overlay(a)||modulePath(a));
   if(typeof run!=="function")throw Error("应用入口无效");
   const handler=ctx.mode==="widget"?run.widget:run.action;
   if(typeof handler!=="function")throw Error("应用尚未支持此入口");
@@ -106,6 +123,7 @@ registry.apps = registry.apps.map(a => Object.assign({},bundledRegistry.apps.fin
 let installed = read(statePath, {});
 async function install(a, confirmed = false) {
   validate(a);
+  protectLocal(a.id);
   if (!confirmed) {
   const confirm = new Alert();
   confirm.title = "安装 / 更新";
@@ -126,6 +144,7 @@ async function install(a, confirmed = false) {
     if(!fm.fileExists(path))fm.copy(stage,path);
     if(fm.readString(path)!==source)throw new Error("安装包写入校验失败");
   } finally {if(fm.fileExists(stage))fm.remove(stage);}
+  protectLocal(a.id);
   const old = installed[a.id];
   const next = Object.assign({}, installed, {
     [a.id]: {current:a, previous:old && old.current.commit !== a.commit ? old.current : (old ? old.previous : null)}
@@ -138,9 +157,9 @@ async function install(a, confirmed = false) {
 async function launch(a) {
   const dir = fm.joinPath(data, a.id);
   if (!fm.fileExists(dir)) fm.createDirectory(dir, true);
-  const run = importModule(modulePath(a));
+  const run = importModule(overlay(a)||modulePath(a));
   if (typeof run !== "function") throw new Error("应用入口无效");
-  await run({id:a.id, version:a.version, dataDir:dir});
+  await run({id:a.id, version:a.version, dataDir:dir, ...(a.id==="intelligence"?{localVersions:true}:{})});
 }
 async function manage(id) {
   const item = installed[id];
@@ -165,7 +184,7 @@ async function manage(id) {
   });
   a.addCancelAction("返回");
   const i = await a.presentSheet();
-  if (i >= 0) await jobs[i]();
+  if (i >= 0) { if(i>0)protectLocal(id); await jobs[i](); }
 }
 if (ctx.route === "diagnostic") {
   const web = new WebView();
@@ -232,6 +251,7 @@ async function execute(action){
     await install(a,true);return a.name+" 已安装";
   }
   const item=getInstalled(id);
+  protectLocal(id);
   if(action.op==="uninstall"){
     const next=Object.assign({},installed);delete next[id];
     write(statePath,next);installed=next;return "已卸载，数据保留";
@@ -254,6 +274,10 @@ async function graphicHub(){
   }
   web.shouldAllowRequest = req => {
     const url=String(req.url||"");
+    if(url==="https://inal.invalid/intelligence/stop"){
+      if(busy&&current&&current.appContext.id==="intelligence")current.appContext.stopped=true;
+      return false;
+    }
     if(!url.startsWith("https://inal.invalid/"))return true;
     const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action|sysupdate)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)$/.exec(url);
     if(m&&!closed&&!busy){
@@ -282,7 +306,7 @@ async function graphicHub(){
       }
       if(action.op==="open"){
         const item=getInstalled(action.id),a=item.current;
-        const run=importModule(modulePath(a));
+        const run=importModule(overlay(a)||modulePath(a));
         if(typeof run!=="function")throw Error("应用入口无效");
         if(typeof run.inline!=="function"){
           page.message="该应用还是旧版，请刷新目录并更新至支持内嵌的版本。也可通过原生备用菜单启动。";
@@ -290,6 +314,10 @@ async function graphicHub(){
           const dir=fm.joinPath(data,a.id);
           if(!fm.fileExists(dir))fm.createDirectory(dir,true);
           const appContext={id:a.id,version:a.version,dataDir:dir};
+          if(a.id==="intelligence"){
+            appContext.localVersions=true;
+            appContext.cancelled=()=>closed||appContext.stopped;
+          }
           const appHTML=await run.inline(appContext,"show");
           if(typeof appHTML!=="string")throw Error("内嵌页面返回无效");
           current={run,appContext};
@@ -299,6 +327,7 @@ async function graphicHub(){
         current=null;delete page.appHTML;delete page.appName;delete page.appVersion;
       }else if(action.op==="app-action"){
         if(!current)throw Error("没有正在运行的应用");
+        if(current.appContext.id==="intelligence")current.appContext.stopped=false;
         const appHTML=await current.run.inline(current.appContext,action.id);
         if(typeof appHTML!=="string")throw Error("内嵌页面返回无效");
         page.appHTML=appHTML;
