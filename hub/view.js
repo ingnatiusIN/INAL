@@ -103,10 +103,10 @@ function hubClient(motion) {
     for(var i=0;i<rows.length;i++){rows[i].hidden=rows[i].getAttribute("data-search").indexOf(q)<0;if(!rows[i].hidden)n++;}
     document.getElementById("no-results").hidden=!q||n>0;
   }
-  function send(op,id,payload){
+  function send(op,id){
     if(waiting)return;waiting=true;
-    if(op==="home"||op==="open"||op==="app-action")showMessage("");else showMessage(op==="recovery"||op==="native"?"请点左上角关闭按钮进入独立恢复或备用菜单。":"正在处理…");
-    location.href="https://inal.invalid/command/"+encodeURIComponent(op)+"/"+encodeURIComponent(id||"_")+"?n="+(++ticket)+"&tab="+encodeURIComponent(tab)+(payload!=null?"&data="+encodeURIComponent(payload):"");
+    if(op==="home"||op==="open")showMessage("");else showMessage(op==="recovery"||op==="native"?"请点左上角关闭按钮进入独立恢复或备用菜单。":"正在处理…");
+    location.href="https://inal.invalid/command/"+encodeURIComponent(op)+"/"+encodeURIComponent(id||"_")+"?n="+(++ticket)+"&tab="+encodeURIComponent(tab);
   }
   // INAL adapter: render only the previous root tab while a return is in progress.
   var swipe=null,settling=false,suppressClickUntil=0,frame=0;
@@ -225,7 +225,7 @@ function hubClient(motion) {
   },true);
   document.addEventListener("click",function(ev){
     var b=ev.target.closest("button");if(!b)return;
-    if(b.hasAttribute("data-app-action")){var payload=null,from=b.getAttribute("data-payload-from");if(from){var field=document.getElementById(from);payload=field?String(field.value||""):"";}send("app-action",b.getAttribute("data-app-action"),payload);return;}
+    if(b.hasAttribute("data-app-action")){send("app-action",b.getAttribute("data-app-action"));return;}
     if(b.hasAttribute("data-tab")){main.removeAttribute("data-returning");tab=b.getAttribute("data-tab");detail="";render(true);return;}
     if(b.hasAttribute("data-detail")){main.removeAttribute("data-returning");detail=b.getAttribute("data-detail");render(true);return;}
     if(b.hasAttribute("data-back")||b.getAttribute("data-command")==="home"){goBack();return;}
@@ -241,8 +241,6 @@ function hubClient(motion) {
   var statusEl=document.getElementById("status");
   if(statusEl&&!statusEl.hidden&&statusEl.getAttribute("data-kind")==="ok")window.setTimeout(function(){statusEl.hidden=true;},2200);
   render(true);
-  var auto=document.querySelector?document.querySelector("[data-auto-action]"):null;
-  if(auto)window.setTimeout(function(){send("app-action",auto.getAttribute("data-auto-action"));},650);
 }
 function hubDocument(model, page) {
   page=page||{};

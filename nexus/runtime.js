@@ -1,4 +1,4 @@
-// INAL Nexus v0.2.6 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.3.7 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -82,6 +82,24 @@ const bundledRegistry = {
     }
   ]
 };
+if(ctx.mode==="widget"||ctx.mode==="action"){
+  const match=ctx.mode==="widget"?/^widget\/([a-z0-9-]+)$/.exec(ctx.route):/^action\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(ctx.route);
+  if(!match)throw Error("入口参数无效");
+  const installed=read(statePath,{});
+  const id=match[1];
+  if(!Object.prototype.hasOwnProperty.call(installed,id))throw Error("应用尚未安装");
+  const a=validate(installed[id].current);
+  if(a.id!==id)throw Error("应用 ID 不匹配");
+  const run=importModule(modulePath(a));
+  if(typeof run!=="function")throw Error("应用入口无效");
+  const handler=ctx.mode==="widget"?run.widget:run.action;
+  if(typeof handler!=="function")throw Error("应用尚未支持此入口");
+  const dir=fm.joinPath(data,id);
+  if(!fm.fileExists(dir))fm.createDirectory(dir,true);
+  const appCtx={id,version:a.version,dataDir:dir};
+  if(ctx.mode==="widget")return await handler(appCtx,ctx.widgetFamily);
+  return await handler(appCtx,match[2],ctx.payload);
+}
 let registry = read(cachePath, bundledRegistry);
 // Fill older cached metadata only for exactly the same pinned version.
 registry.apps = registry.apps.map(a => Object.assign({},bundledRegistry.apps.find(b=>b.id===a.id&&b.commit===a.commit)||{},a));
@@ -237,13 +255,13 @@ async function graphicHub(){
   web.shouldAllowRequest = req => {
     const url=String(req.url||"");
     if(!url.startsWith("https://inal.invalid/"))return true;
-    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action|sysupdate)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)(?:&data=([^&]{0,6000}))?$/.exec(url);
+    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action|sysupdate)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)$/.exec(url);
     if(m&&!closed&&!busy){
       const id=m[2]==="_"?"":m[2],op=m[1];
       const noId=["refresh","recovery","native","home","sysupdate"].includes(op);
       if((noId&&!id)||(!noId&&/^[a-z0-9-]+$/.test(id))){
         busy=true;
-        let payload=null;try{payload=m[4]!=null?decodeURIComponent(m[4]):null;}catch(e){payload=null;}const command={op,id,tab:m[3],payload};
+        const command={op,id,tab:m[3]};
         if(wake){const deliver=wake;wake=null;deliver(command);}else queued=command;
       }
     }
@@ -281,7 +299,7 @@ async function graphicHub(){
         current=null;delete page.appHTML;delete page.appName;delete page.appVersion;
       }else if(action.op==="app-action"){
         if(!current)throw Error("没有正在运行的应用");
-        const appHTML=await current.run.inline(current.appContext,action.id,action.payload);
+        const appHTML=await current.run.inline(current.appContext,action.id);
         if(typeof appHTML!=="string")throw Error("内嵌页面返回无效");
         page.appHTML=appHTML;
       }else{

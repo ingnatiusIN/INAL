@@ -1,4 +1,4 @@
-// Whisper 小组件 2.0 — 独立 Scriptable 脚本，添加到桌面小组件使用。
+// Whisper 小组件 — 独立 Scriptable 脚本，添加到桌面小组件使用。
 // 读取私有 GitHub 仓库中对方的留言文件 whisper/<partner>.json 并显示最新一条。
 // 配置与 Whisper 应用共用 Keychain：whisper.repo / whisper.me / whisper.partner / whisper.token。
 // 安装：把本文件复制到 Scriptable 命名为「Whisper小组件」，桌面长按添加 Scriptable 小组件并选择它。
@@ -50,20 +50,10 @@ stamp.cornerRadius = 3; stamp.setPadding(4, 7, 4, 7);
 const st = stamp.addText("✉"); st.font = Font.systemFont(13); st.textColor = new Color("#fff8ec");
 w.addSpacer(10);
 
-const fam = config.widgetFamily || "medium";
-const lockScreen = fam.startsWith("accessory");
-function fontSize(text, family) {
-  const base = { small: 19, medium: 23, large: 26, accessoryRectangular: 15, accessoryInline: 13, accessoryCircular: 12 }[family] || 20;
-  const len = (text || "").length;
-  if (len > 60) return Math.max(12, base - 6);
-  if (len > 30) return Math.max(13, base - 3);
-  return base;
-}
 const msg = w.addText(note.text);
-msg.font = new Font("Songti SC", fontSize(note.text, fam));
+msg.font = new Font("Songti SC", config.widgetFamily === "small" ? 18 : 22);
 msg.textColor = new Color(dark ? "#f3e7d3" : "#3d2c1e");
-msg.lineLimit = { small: 5, medium: 4, large: 8, accessoryRectangular: 3, accessoryInline: 1, accessoryCircular: 3 }[fam] || 4;
-msg.minimumScaleFactor = 0.7;
+msg.lineLimit = config.widgetFamily === "small" ? 4 : 3;
 w.addSpacer();
 
 const sign = w.addStack(); sign.layoutHorizontally(); sign.addSpacer();
@@ -74,7 +64,5 @@ meta.font = Font.systemFont(12); meta.textColor = new Color(dark ? "#b89a76" : "
 w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
 
 if (config.runsInWidget) Script.setWidget(w);
-else if (fam === "small") await w.presentSmall();
-else if (fam === "large") await w.presentLarge();
 else await w.presentMedium();
 Script.complete();
