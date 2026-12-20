@@ -42,7 +42,7 @@ function client(m){
         m.pending.outbound.map(x=>`<details ${x.role==="user"||x.role==="tool"?"open":""}><summary>${({system:"系统提示",user:"输入与引用",assistant:"模型回复",tool:"本机工具结果"})[x.role]}</summary><pre>${esc(x.content)}${x.tool_calls?esc(JSON.stringify(x.tool_calls)):""}</pre></details>`).join("");
       foot=`<div class="line shelf">${btn("cancel","","停止") +btn(t?"step":"send","",t?"执行这一步":"确认发送","solid")}</div>`;
     }else{
-      foot=`<div>${m.ref?btn("detach","","×  "+m.ref,"sub"):""}<div class="compose">${btn("tab","files","引用文件","","plus")}<textarea rows="1" id="prompt" placeholder="发消息…" aria-label="消息">${esc(m.prompt)}</textarea>${btn("prepare","","发送","solid","arrow")}</div></div>`;
+      foot=`<div>${m.ref?btn("detach","","×  "+m.ref,"sub"):""}<div class="compose">${btn("tab","files","引用文件","","plus")}<textarea rows="1" id="prompt" placeholder="发消息…" aria-label="消息">${esc(m.prompt)}</textarea><button class="solid" id="sendbtn" data-ii="prepare" data-v="" aria-label="发送" ${m.prompt.trim()?"":"disabled"}>${ico("arrow")}</button></div></div>`;
     }
   }
   if(screen==="files"){
@@ -50,12 +50,12 @@ function client(m){
     if(p)bar=top(btn("open",up,"上一级","","back"),title(p),btn("tab","chat","对话","","chat"));
     body=(!p?"<h2>本机文件</h2>":"<small>"+esc(p)+"</small>")+(it.modified?"<p class='sub'>"+size(it.kb)+"　"+date(it.modified)+"</p>":"");
     if(it.dir){
-      body+=`<div class="search"><input type="search" aria-label="搜索" placeholder="搜索当前目录" id="q" value="${esc(m.query)}">${btn("search","","搜索","","search")}</div>`;
+      body+=`<div class="search"><input type="search" aria-label="搜索" placeholder="搜索当前目录" id="q" value="${esc(m.query)}">${m.query?btn("clearsearch","","清除","pill"):""}${btn("search","","搜索","","search")}</div>`;
       if(work)body+='<div class="line">'+btn("new","","新建文件")+btn("mkdir","","新建文件夹")+btn("import","","导入")+'</div>';
       const tips={workspace:"本机可读写 · 支持导入",apps:"原版、草稿与本地版本",documents:"手动浏览 · 只读",data:"需确认写入 · 含私人数据"};
       body+=m.rows.map(x=>row("open",x.path,title(x.path),m.query?x.path:tips[x.path]||[x.draft?"草稿":x.local?"本地版":"",x.version?"v"+x.version:"",size(x.kb),date(x.modified)].filter(Boolean).join("   "),x.dir?"folder":"file")).join("")||'<p class="sub">没有可显示的项目</p>';
       if(m.truncated)body+="<small>仅展示部分结果，请缩小范围。</small>";
-      if(m.offset)body+=btn("page","0","首页");
+      if(m.prev!=null)body+=btn("page",m.prev,"上一页");if(m.offset)body+=btn("page","0","首页");
       if(m.next!=null)body+=btn("page",m.next,"下一页");
     }
     if(m.img)body+='<img alt="图片预览" src="'+esc(m.img)+'">';
@@ -96,7 +96,7 @@ function client(m){
       const restore=x.status==="ok"&&(x.backup||x.created||x.op==="copy"||x.op==="chat-delete");
       return `<div class="row"><span>${esc(ops[x.op]||x.op)} · ${esc(x.path)}${x.to?" → "+esc(x.to):""}<small>${date(x.at)} · ${x.actor==="ai"?"AI":"本人"} · ${({ok:"成功",failed:"失败",pending:"未完成"})[x.status]}</small></span>${restore?btn(x.op==="chat-delete"?"restorechat":"restore",x.id,x.created||x.op==="copy"?"撤销":"恢复","pill"):x.archived?btn("reopen",x.id,"转为草稿","pill"):x.path.startsWith("apps/")?btn("review",x.path.split("/")[1],"版本"):""}</div>`;
     }).join("")||"<p>还没有操作记录。</p>";
-    if(m.offset)body+=btn("page",m.offset-60,"上一页");
+    if(m.prev!=null)body+=btn("page",m.prev,"上一页");else if(m.offset)body+=btn("page",Math.max(0,m.offset-60),"上一页");
     if(m.next!=null)body+=btn("page",m.next,"下一页");
   }
   if(screen==="settings"){
@@ -112,13 +112,19 @@ function client(m){
       field("backupMB","单次备份上限 · 1–64 MB","number")+"<small>覆盖前始终备份。超出上限会停止操作。回收站与备份保留在本机。</small>";
   }
   el.innerHTML=`<div class="bar">${bar}</div><div id="notice" class="toast" role="status" ${m.notice?"":"hidden"}>${esc(m.notice)}</div><div class="scroll" id="scroll">${body}</div>${foot}`;
-  const notify=t=>{$("notice").hidden=false;$("notice").textContent=t;};
+  const notify=(t,sticky)=>{const n=$("notice");n.hidden=false;n.textContent=t;clearTimeout(n._t);if(!sticky)n._t=setTimeout(()=>{n.hidden=true;},3600);};
+  const notifyAction=(t,label,fn)=>{notify(t,true);const b=document.createElement("button");b.textContent=label;b.className="pill";b.style.marginLeft="8px";b.onclick=fn;$("notice").appendChild(b);};
+  if(m.notice)notify(m.notice);
   if($("code"))$("code").value=m.text;
   if($("prompt")){
-    const adapt=()=>{const a=$("prompt");a.style.height="44px";a.style.height=Math.min(130,a.scrollHeight)+"px";};
+    const adapt=()=>{const a=$("prompt");a.style.height="44px";a.style.height=Math.min(130,a.scrollHeight)+"px";const s=$("sendbtn");if(s)s.disabled=!a.value.trim();};
     $("prompt").addEventListener("input",adapt);adapt();
   }
-  if(screen==="chat"&&!m.pending)$("scroll").scrollTop=$("scroll").scrollHeight;
+  if(screen==="chat"&&!m.pending){const sc=$("scroll");let restored=false;
+    try{const saved=JSON.parse(sessionStorage.getItem("ii-scroll")||"null");
+      if(saved&&saved.n===m.messages.length){sc.scrollTop=saved.top;restored=true;}}catch(e){}
+    if(!restored)sc.scrollTop=sc.scrollHeight;
+    sc.addEventListener("scroll",()=>{try{sessionStorage.setItem("ii-scroll",JSON.stringify({n:m.messages.length,top:sc.scrollTop}));}catch(e){}},{passive:true});}
   if(m.pending)$("scroll").scrollTop=Math.max(0,($("scroll").querySelector("h3")||el).offsetTop-200);
   function resize(){
     const view=window.visualViewport;
@@ -128,6 +134,11 @@ function client(m){
   const dirty=()=>$("code")&&$("code").value!==m.text;
   if($("code"))$("code").addEventListener("input",()=>el.toggleAttribute("data-no-edge-back",dirty()));
   if(m.pending)el.setAttribute("data-no-edge-back","");
+  const settingsDirty=()=>{if(screen!=="settings")return false;const c=m.settings;
+    for(const k of ["url","model","temperature","context","rounds","backupMB"])if($(k)&&$(k).value.trim()!==String(c[k]))return true;
+    if($("promptConfig")&&$("promptConfig").value!==c.prompt)return true;
+    for(const k of ["tools","appData","documents"])if($(k)&&$(k).checked!==!!c[k])return true;
+    return false;};
   function dispatch(op,v){
     if(waiting)return;
     if(op==="home"){
@@ -139,7 +150,10 @@ function client(m){
       if(raw.length>12500)return notify("修改太长，请分段编辑或使用独立入口。");
       action="x";for(let i=0;i<raw.length;i++)action+=raw.charCodeAt(i).toString(16).padStart(4,"0");
     }
-    waiting=true;
+    waiting=true;el.setAttribute("aria-busy","true");
+    const slow=["send","test","step"].includes(op);
+    const wt=setTimeout(()=>{if(waiting){waiting=false;if(el.removeAttribute)el.removeAttribute("aria-busy");notify("等待超时，可重试；若操作已生效请勿重复提交。",true);}},slow?90000:20000);if(wt&&wt.unref)wt.unref();
+    if(!slow)notify("处理中…",true);
     if(op==="send"||op==="test"){
       notify("正在等待模型…");
       if(m.canStop&&op==="send"){
@@ -154,12 +168,22 @@ function client(m){
     const panel=document.createElement("div");panel.className="shelf";panel.setAttribute("data-no-edge-back","");
     panel.innerHTML=`<label>${esc(label)}<input autocapitalize="off" autocorrect="off"></label><div class="line"><button>取消</button><button class="solid">确定</button></div>`;
     const a=panel.querySelector("input");a.value=value;
-    const buttons=panel.querySelectorAll("button");buttons[0].onclick=()=>panel.remove();buttons[1].onclick=()=>dispatch(op,a.value);
+    const buttons=panel.querySelectorAll("button");buttons[0].onclick=()=>panel.remove();
+    const submit=()=>{const v=a.value.trim();
+      if(!v||(["new","mkdir","rename"].includes(op)&&(v.includes("/")||v==="."||v===".."))){notify("名称无效：不能为空、不能含 /",true);a.focus();return;}
+      panel.remove();dispatch(op,["move","copy"].includes(op)?a.value.trim():v);};
+    buttons[1].onclick=submit;
+    a.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();submit();}if(e.key==="Escape")panel.remove();};
     el.querySelectorAll(".shelf").forEach(x=>x.remove());el.appendChild(panel);a.focus();a.select();
   }
   el.addEventListener("click",e=>{
     const b=e.target.closest("[data-ii]");if(!b||waiting)return;
     const op=b.dataset.ii;let v=b.dataset.v;
+    if(op==="clearsearch"){$("q").value="";return dispatch("search","");}
+    if(screen==="settings"&&op==="tab"&&settingsDirty()&&!b.dataset.confirmed){
+      notifyAction("设置未保存，离开将丢失修改。","放弃修改",()=>{b.dataset.confirmed="1";b.click();});return;}
+    if(["newchat","load"].includes(op)&&m.prompt&&m.prompt.trim()&&!b.dataset.confirmed){
+      notifyAction("当前草稿未发送，继续将丢弃草稿。","丢弃草稿",()=>{b.dataset.confirmed="1";b.click();});return;}
     if(dirty()&&op!=="edit"){notify("请先保存改动，或再次打开原文。");$("notice").innerHTML+=" "+btn("discard","","放弃编辑");if(op!=="discard")return;$("code").value=m.text;el.removeAttribute("data-no-edge-back");notify("已放弃编辑");return;}
     if(["new","mkdir","rename","move","copy"].includes(op)){
       const to=op==="move"||op==="copy";
@@ -181,5 +205,9 @@ function client(m){
     if(op==="prepare")v=$("prompt").value;
     dispatch(op,v);
   });
-  if($("q"))$("q").onkeydown=e=>{if(e.key==="Enter")dispatch("search",$("q").value);};
+  if($("q")){const q=$("q");
+    q.onkeydown=e=>{if(e.key==="Enter")dispatch("search",q.value);};
+    q.addEventListener("input",()=>{const t=q.value.trim().toLowerCase();
+      el.querySelectorAll(".scroll .row[data-ii=open]").forEach(r=>{r.style.display=!t||r.textContent.toLowerCase().includes(t)?"":"none";});});
+    if(m.query){q.focus();q.setSelectionRange(q.value.length,q.value.length);}}
 }

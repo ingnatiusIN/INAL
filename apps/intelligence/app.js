@@ -2,7 +2,7 @@ function createSession(ctx,standalone=false) {
   const db=openStore(ctx),c=db.settings,apps=versions(db,!!ctx.localVersions,ask);
   const fs=files(db,apps,ask),core=intelligenceCore(db,fs);
   let screen="chat",path="",query="",offset=0,chat="",messages=[],ref="",turn=null;
-  let original=null,prompt="",notice="",reviewId="",pendingInput="";
+  let original=null,prompt="",notice="",reviewId="",pendingInput="",settingsDraft=null,pageStack=[];
   const chatPath=id=>{
     check(/^[a-z0-9]+-[a-z0-9]+$/.test(id),"对话编号无效");
     return db.file("chats/"+id+".json");
@@ -17,7 +17,7 @@ function createSession(ctx,standalone=false) {
       const {title,at}=db.json(chatPath(id),{});return {id,title,at};
     }).sort((a,b)=>b.at-a.at);
   }
-  function navigate(p){fs.info(p);pendingInput="";path=p;query="";offset=0;original=null;screen="files";}
+  function navigate(p){fs.info(p);pendingInput="";path=p;query="";offset=0;pageStack=[];original=null;screen="files";}
   async function invoke(msg){
     const {op,v}=msg;
     if(screen==="chat"&&!turn&&typeof msg.composer==="string"&&msg.composer.length<=6000&&!secretText(msg.composer))prompt=msg.composer;
@@ -25,10 +25,10 @@ function createSession(ctx,standalone=false) {
     switch(op){
       case "tab":
         check(["chat","files","history","settings","chats","more"].includes(v),"未知页面");
-        screen=v;offset=0;break;
+        screen=v;offset=0;pageStack=[];break;
       case "open":navigate(v);break;
-      case "page":check(Number.isInteger(v)&&v>=0,"无效页码");offset=v;break;
-      case "search":query=String(v).trim().slice(0,100);offset=0;break;
+      case "page":check(Number.isInteger(v)&&v>=0,"无效页码");if(v>offset)pageStack.push(offset);else if(pageStack.length&&v===pageStack[pageStack.length-1])pageStack.pop();offset=v;break;
+      case "search":query=String(v).trim().slice(0,100);offset=0;pageStack=[];break;
       case "mkdir":case "new":{
         check(!v.includes("/")&&v,"名称无效");
         const to=path+"/"+v;
@@ -81,11 +81,11 @@ function createSession(ctx,standalone=false) {
       case "configure":{
         const next={schema:1};
         for(const k of ["url","model","prompt","temperature","rounds","context","backupMB","tools","appData","documents"])next[k]=v[k];
-        validateSettings(next);
+        try{validateSettings(next);}catch(e){settingsDraft=next;throw e;}
         if(next.appData&&!c.appData||next.documents&&!c.documents||next.tools&&!c.tools){
           check(await ask("确认扩展权限","应用数据可能包含账本或私人消息。工具必须经你确认才执行，发送内容会先显示预览。","允许"),"已取消");
         }
-        db.put(db.file("settings.json"),next);Object.assign(c,next);notice="已保存";path=query=ref="";break;
+        db.put(db.file("settings.json"),next);Object.assign(c,next);settingsDraft=null;notice="已保存";break;
       }
       case "key":{
         check(c.url,"先保存服务地址");
@@ -138,16 +138,16 @@ function createSession(ctx,standalone=false) {
       if(turn)m.pending=turn.queue.length?{tool:parseTool(turn.queue[0]),left:turn.queue.length}:
         {outbound:turn.messages,first:turn.first};
     }
-    if(screen==="settings")Object.assign(m,{settings:c,hasKey:!!keyFor(c.url)});
+    if(screen==="settings")Object.assign(m,{settings:settingsDraft||c,hasKey:!!keyFor(c.url)});
     if(screen==="chats")m.chats=chats();
     if(screen==="history"){
-      const rows=db.history();m.rows=rows.slice(offset,offset+60).map(r=>({...r,archived:["activate","archive","draft"].includes(r.op)&&db.exists(db.file("vault/"+r.id+".json"))}));m.offset=offset;m.next=rows.length>offset+60?offset+60:null;
+      const rows=db.history();m.rows=rows.slice(offset,offset+60).map(r=>({...r,archived:["activate","archive","draft"].includes(r.op)&&db.exists(db.file("vault/"+r.id+".json"))}));m.offset=offset;m.prev=pageStack.length?pageStack[pageStack.length-1]:null;m.next=rows.length>offset+60?offset+60:null;
     }
     if(screen==="review")m.review=apps.review(reviewId);
     if(screen==="files"){
       const it=fs.info(path);m.item=it;
       if(it.dir){
-        Object.assign(m,query?fs.walk(path,query,"user"):fs.list(path,"user",offset),{query,offset});
+        Object.assign(m,query?fs.walk(path,query,"user"):fs.list(path,"user",offset),{query,offset,prev:pageStack.length?pageStack[pageStack.length-1]:null});
 
       }else{
         if(textType(path)){

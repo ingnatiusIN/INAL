@@ -1,4 +1,4 @@
-# INAL Intelligence 0.1.1
+# INAL Intelligence 0.1.2
 
 通过 INAL 商店分发的开发预览版。程序安装后可离线管理文件。无需复制安装器或替换 Origin。
 
