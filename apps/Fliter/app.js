@@ -1,0 +1,34 @@
+function listenerSession(ctx){
+  const db=listenerStorage(ctx);
+  return {
+    html:()=>listenerHTML(db.stats()),
+    async bridge(message){
+      const {op,data}=message||{};
+      switch(op){
+        case 'stats':return db.stats();
+        case 'archive':return db.archive(data);
+        case 'detail':return db.detail(data.id);
+        case 'copyScript':Pasteboard.copyString(LISTENER_SHORTCUT);return '接收脚本已复制。';
+        case 'copyParams':Pasteboard.copyString(JSON.stringify({raw:'信息原文',timestamp:'2026-12-21T12:00:00+08:00'},null,2));return '参数示例已复制（请替换为自动化变量）。';
+        case 'test':{
+          const r=listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';
+        }
+        default:throw Error('未知操作');
+      }
+    }
+  };
+}
+function listenerReplyCode(id,result){return 'window.listenerReply('+id+','+JSON.stringify(result).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029')+');true';}
+async function listenerRun(ctx){
+  const session=listenerSession(ctx),web=new WebView();let closed=false,busy=false;
+  web.shouldAllowRequest=req=>{
+    const m=/^https:\/\/inal\.invalid\/listener\/(\d+)\/(.+)$/.exec(String(req.url||''));
+    if(m&&!busy&&!closed){busy=true;(async()=>{let result;try{result={ok:true,value:await session.bridge(JSON.parse(decodeURIComponent(m[2])))};}catch(e){result={ok:false,error:String(e.message||e)};}try{if(!closed)await web.evaluateJavaScript(listenerReplyCode(Number(m[1]),result));}catch(_){}finally{busy=false;}})();}
+    return false;
+  };
+  await web.loadHTML('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;background:#0C100F}</style></head><body>'+session.html()+'</body></html>');await web.present(true);closed=true;
+}
+listenerRun.inline=async(ctx,action)=>{if(action!=='show')throw Error('无效界面操作');ctx.listenerSession=listenerSession(ctx);return ctx.listenerSession.html();};
+listenerRun.listenerBridge=async(ctx,msg)=>{if(!ctx.listenerSession)throw Error('Listener 未打开');return ctx.listenerSession.bridge(msg);};
+listenerRun.action=async(ctx,action,payload)=>action==='receive'?listenerReceive(ctx,payload):{ok:false,error:'未知接收操作'};
+module.exports=listenerRun;

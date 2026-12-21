@@ -1,0 +1,39 @@
+# Listener(Ⅰ) · 数据收集器
+
+固定 ID：`Fliter`（保留指定拼写）；显示版本 `Ⅰ`，Nexus 内部使用 `1.0.0` 以兼容现有 SemVer 安装协议。本分支是开发候选，不是已通过真机验收的发布。
+
+## 接入
+1. 安装支持 `Fliter` 的 Nexus 0.3.10 候选及 Listener 候选。旧版 Nexus 的 ID 验证不接受大写字母。正式发布之前不要手工替换既有系统状态文件。
+2. Sources 中复制接收器脚本；Scriptable 新建 `INAL Listener Receiver`，粘贴完整脚本并保存。也可从本目录 `shortcut.js` 复制。该脚本从本地 installed.json 加载已安装的固定发布包，不需要 Origin 路由和额外参数。已有脚本不必随每次 Listener 更新重复制。
+3. 快捷指令自动化中选择通知触发器（若当前系统提供），将实际可获取的信息原文和带时区的 ISO 8601 原始事件时间组成字典；在 Scriptable 的「运行脚本」动作中选择接收器并填入 Parameter：
+
+```json
+{"raw":"信息原文", "timestamp":"2026-12-21T12:00:00+08:00"}
+```
+
+仅传入上述两个键。时间字段须为真实可获得的事件时间；若不可获取，不伪造。保留原文完整的换行、空格、Unicode，不去重、不解析；接收时间由程序生成。返回 `{ok:true,id,receivedAt,test:false}` 或 `{ok:false,error}`，调用方应检查 `ok`。重复手动重试可能因上次提交后反馈丢失而形成独立记录，符合不自动去重原则。内置测试通过同一接收逻辑写入隔离 `tests` 目录，不计入正式统计；测试不是通知自动化端到端真机验收。
+
+Apple 的 [通知事件触发器](https://support.apple.com/zh-hans/guide/shortcuts/apd932ff833f/ios) 文档列出 App 和通知字段筛选；实际可传出的完整通知内容、锁屏/后台运行、连续与并发接收、重启后可用性必须使用目标 iOS + Scriptable 真机验证。不要把通知触发器可用等同于能读取所有通知。
+
+## 本地结构
+`FileManager.local().documentsDirectory()/INAL-Hub/data/Fliter/`
+
+- `records/notification/YYYY-MM-DD/<id>.json`：原始事件，包括 `schema,id,type,source,timestamp,receivedAt,payload.raw`；目录按本机接收日期；原始文件通过独立临时文件验证后移入最终路径，重复 ID 拒绝写入。
+- `index/sources.json`：可重建的衍生索引；每个会话扫描原始文件并缓存元数据，检测文件变化后重建，损坏/遗失不遮蔽原记录。
+- `tests/YYYY-MM-DD/<id>.json`：隔离的显式接收测试。永久保留，正式记录统计排除测试。
+
+Nexus 程序安装路径与数据分离，更新不覆盖 `data/Fliter`。接收、索引和展示均不联网，无修改、删除、导出或云端同步入口。应用未提供操作系统级沙盒权限隔离；Scriptable 宿主本身对其本地文件有访问权。
+
+## 源码与构建
+`receiver.js`、`storage.js`、`ui.js`、`ui.css`、`app.js`、`shortcut.js` → `node scripts/build-listener.js` → `main.js`。
+
+Nexus 仅增加精确 `Fliter` ID 特例、Listener 全屏内嵌入口与本地查询桥（仅已打开 Listener 才处理）。沿用现有 Ionic 派生左边缘返回和进入转场；内部普通区域横向滑动。桥使用已有 `shouldAllowRequest` 拦截保留域名、页面加载后一次性 JS 回复（无启动前调用及长驻 callback），仅在 Listener 生效；设备兼容性待验收。应用包含无新增运行时依赖的 CSS/Canvas 雷达、原文搜索和只读展示；3 秒前台刷新，50 条分页，12 秒旋转，60 分钟 / 100 个最新光点。减少动态效果与页面不可见暂停。界面按用户明确要求采用固定深色 Signal 方案，未添加浅色替代。设计过程参考 Anthropic `frontend-design` 指南（仅阅读，未引入运行代码/依赖）。
+
+## 测试记录（开发机）
+- `node tests/listener.test.js`：PASS，108 次独立写入、原文保留、异常参数、分页与搜索、索引重建、损坏文件、测试隔离、写入失败、独立接收脚本模拟。
+- `node tests/hub-smoke.js`, `node tests/routes-smoke.js`, `node tests/flux-smoke.js`, `node tests/flux-integration.js`, `node tests/whisper-smoke.js`, `node tests/intelligence.test.js`：PASS。
+- `node tests/intelligence-integration.test.js`：3 PASS / 1 FAIL，现有 main 的 registry 固定 0.1.1 安装包大小 61083 B，main 工作树 Intelligence 0.1.2 产物 64719 B；该测试将两版本直接比较。与 Listener 变更无关；不修改其他应用。
+- `node tests/listener-browser.js`：已编写真实构建产物的 420×912 / 375×812 浏览器测试（使用模拟本地桥），当前执行器缺少 Chromium 二进制，官方 CDN 下载 403，远程浏览器不能连接本地服务；尚未通过截图、排版量测、手势与视觉确认。可指定 `CHROME_PATH`、`LISTENER_SCREENSHOTS` 重跑。
+- 真机验收待执行：通知字段、锁屏/后台、重启、实际同时写入、WebView 桥、手势、屏幕安全区域、性能与升级持久化。模拟接收并非真实 iOS 并发验证。
+
+**未经浏览器截图预检及真机验证，不应把候选发布到正式 main 清单。**

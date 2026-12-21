@@ -6,7 +6,7 @@ function hubMarkup(model, onlyTab) {
   const fmt = n => !Number.isSafeInteger(n)||n<0?"未提供":n<1024?n+" B":n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(1)+" MB";
   const date = v => typeof v==="string" && /^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):"未提供";
   const ico = a => {
-    const paths={terminal:'<path d="m5 7 5 5-5 5m8 0h6"/>',wallet:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 9V6l14-3v3m4 5h-6a2 2 0 0 0 0 4h6"/>',book:'<path d="M12 6v15M3 4h4a5 5 0 0 1 5 3 5 5 0 0 1 5-3h4v15h-4a5 5 0 0 0-5 2 5 5 0 0 0-5-2H3Z"/>',camera:'<rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="4"/><path d="m8 6 2-3h4l2 3"/>'};
+    const paths={radar:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 19 5M12 3v18M3 12h18"/>',terminal:'<path d="m5 7 5 5-5 5m8 0h6"/>',wallet:'<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 9V6l14-3v3m4 5h-6a2 2 0 0 0 0 4h6"/>',book:'<path d="M12 6v15M3 4h4a5 5 0 0 1 5 3 5 5 0 0 1 5-3h4v15h-4a5 5 0 0 0-5 2 5 5 0 0 0-5-2H3Z"/>',camera:'<rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="4"/><path d="m8 6 2-3h4l2 3"/>'};
     const path=Object.prototype.hasOwnProperty.call(paths,a.icon)?paths[a.icon]:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>';
     return '<span class="appicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg></span>';
   };
@@ -116,6 +116,7 @@ function hubClient(motion) {
   function goBack(){
     if(!canBack())return false;
     if(embedded){
+      if(main.hasAttribute("data-fliter")&&typeof window.listenerExit==="function")window.listenerExit();
       showPreview();
       main.setAttribute("data-handoff","");
       showMessage("");
@@ -249,11 +250,12 @@ function hubDocument(model, page) {
   const escape=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const tab=["store","library","settings"].includes(page.tab)?page.tab:"store";
   const inline=typeof page.appHTML==="string";
-  const body=inline?'<section class="screen"><div class="titlebar"><button class="back-circle" data-command="home" aria-label="返回应用中心">‹</button><h1>'+escape(page.appName)+'</h1><small>v'+escape(page.appVersion||"")+'</small></div>'+page.appHTML+'</section>':hubMarkup(model);
-  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline data-can-back':'')+(page.returning?' data-returning':'')+(page.entering?' data-entering':'')+'>'+body+'</main>'+(inline?'':'<div class="brand" aria-hidden="true"><b>LUMEN</b><small>INAL 0.3</small></div>')+'<div id="return-preview" aria-hidden="true" inert hidden></div>'+(inline?'<template id="return-template">'+hubMarkup(model,tab)+'</template>':'')+'<div id="status" role="status" aria-live="polite" data-kind="'+(page.messageType==="error"?"error":"ok")+'"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+(page.retryOp?' <button class="retry" data-command="'+escape(page.retryOp)+'" data-id="'+escape(page.retryId||"")+'">重试 ›</button>':'')+'</div><nav id="hub-nav" aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')(('+ionicSwipeMotion.toString()+')());</script></body></html>';
+  const fliter=inline&&page.appId==="Fliter";
+  const body=fliter?page.appHTML:inline?'<section class="screen"><div class="titlebar"><button class="back-circle" data-command="home" aria-label="返回应用中心">‹</button><h1>'+escape(page.appName)+'</h1><small>v'+escape(page.appVersion||"")+'</small></div>'+page.appHTML+'</section>':hubMarkup(model);
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>INAL Hub</title><style>'+HUB_CSS+'</style></head><body><main id="main" data-initial-tab="'+tab+'"'+(inline?' data-inline data-can-back':'')+(fliter?' data-fliter':'')+(page.returning?' data-returning':'')+(page.entering?' data-entering':'')+'>'+body+'</main>'+(inline?'':'<div class="brand" aria-hidden="true"><b>LUMEN</b><small>INAL 0.3</small></div>')+'<div id="return-preview" aria-hidden="true" inert hidden></div>'+(inline?'<template id="return-template">'+hubMarkup(model,tab)+'</template>':'')+'<div id="status" role="status" aria-live="polite" data-kind="'+(page.messageType==="error"?"error":"ok")+'"'+(page.message?'':' hidden')+'>'+escape(page.message||"")+(page.retryOp?' <button class="retry" data-command="'+escape(page.retryOp)+'" data-id="'+escape(page.retryId||"")+'">重试 ›</button>':'')+'</div><nav id="hub-nav" aria-label="主导航"'+(inline?' hidden':'')+'><button data-tab="store" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 4-4 2 2-4Z"/></svg><span>商店</span></button><button data-tab="library"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>应用</span></button><button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 3h4l.8 3 2 .9 2.7-1.5 2 3.4-2 2.2v2l2 2.2-2 3.4-2.7-1.5-2 .9-.8 3h-4l-.8-3-2-.9-2.7 1.5-2-3.4 2-2.2v-2l-2-2.2 2-3.4 2.7 1.5 2-.9Z"/></svg><span>设置</span></button></nav><div id="confirm" class="modal" role="dialog" aria-modal="true" hidden><div class="dialog"><h2>确认操作</h2><p id="confirm-text"></p><div class="actions"><button class="pill outline" id="confirm-cancel">取消</button><button class="pill" id="confirm-ok">确认</button></div></div></div><script>('+hubClient.toString()+')(('+ionicSwipeMotion.toString()+')());</script></body></html>';
 }
 
-// INAL Nexus v0.3.9 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.3.10 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -283,8 +285,9 @@ function write(p, value) {
   }
   fm.move(temp,p);
 }
+const validAppId=id=>typeof id==="string"&&(/^[a-z0-9-]+$/.test(id)||id==="Fliter");
 function validate(a) {
-  if (!a || !/^[a-z0-9-]+$/.test(a.id) ||
+  if (!a || !validAppId(a.id) ||
       !/^\d+\.\d+\.\d+$/.test(a.version) ||
       !/^[a-f0-9]{40}$/.test(a.commit) ||
       a.entry !== "apps/" + a.id + "/main.js" ||
@@ -355,7 +358,7 @@ const bundledRegistry = {
   ]
 };
 if(ctx.mode==="widget"||ctx.mode==="action"){
-  const match=ctx.mode==="widget"?/^widget\/([a-z0-9-]+)$/.exec(ctx.route):/^action\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(ctx.route);
+  const match=ctx.mode==="widget"?/^widget\/([a-z0-9-]+|Fliter)$/.exec(ctx.route):/^action\/([a-z0-9-]+|Fliter)\/([a-z0-9-]+)$/.exec(ctx.route);
   if(!match)throw Error("入口参数无效");
   const installed=read(statePath,{});
   const id=match[1];
@@ -448,7 +451,7 @@ if (ctx.route === "diagnostic") {
   return;
 }
 if (ctx.route !== "hub") {
-  const match = /^app\/([a-z0-9-]+)$/.exec(ctx.route);
+  const match = /^app\/([a-z0-9-]+|Fliter)$/.exec(ctx.route);
   if (!match) throw new Error("暂不支持此入口：" + ctx.route);
   if (!Object.prototype.hasOwnProperty.call(installed, match[1])) throw new Error("应用尚未安装");
   await launch(installed[match[1]].current);
@@ -499,7 +502,7 @@ async function execute(action){
     }finally{if(fm.fileExists(stage))fm.remove(stage);}
     return "已更新至 Nexus "+m.version+"，关闭并重新打开 INAL 后生效。";
   }
-  if(!/^[a-z0-9-]+$/.test(id))throw new Error("应用 ID 无效");
+  if(!validAppId(id))throw new Error("应用 ID 无效");
   if(action.op==="install"){
     const a=registry.apps.find(x=>x.id===id);
     if(!a)throw new Error("目录中没有该应用");
@@ -522,7 +525,7 @@ async function execute(action){
 async function graphicHub(){
   const web=new WebView();
   let closed=false,busy=false,queued=null,wake=null;
-  let page={tab:"store"},current=null;
+  let page={tab:"store"},current=null,listenerBusy=false;
   function nextCommand(){
     if(queued){const q=queued;queued=null;return Promise.resolve(q);}
     return new Promise(resolve=>{wake=resolve;});
@@ -533,12 +536,19 @@ async function graphicHub(){
       if(busy&&current&&current.appContext.id==="intelligence")current.appContext.stopped=true;
       return false;
     }
-    if(!url.startsWith("https://inal.invalid/"))return true;
-    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action|sysupdate)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)$/.exec(url);
-    if(m&&!closed&&!busy){
+    if(!url.startsWith("https://inal.invalid/"))return !(current&&current.appContext.id==="Fliter");
+    const listener=/^https:\/\/inal\.invalid\/listener\/(\d+)\/(.+)$/.exec(url);
+    if(listener&&current&&current.appContext.id==="Fliter"&&!busy&&!closed){
+      busy=true;listenerBusy=true;
+      const command={op:"listener",id:Number(listener[1]),message:listener[2],tab:page.tab};
+      if(wake){const deliver=wake;wake=null;deliver(command);}else queued=command;
+      return false;
+    }
+    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action|sysupdate)\/([a-z0-9_-]+|Fliter)\?n=\d+&tab=(store|library|settings)$/.exec(url);
+    if(m&&!closed&&(!busy||(listenerBusy&&m[1]==="home"))){
       const id=m[2]==="_"?"":m[2],op=m[1];
       const noId=["refresh","recovery","native","home","sysupdate"].includes(op);
-      if((noId&&!id)||(!noId&&/^[a-z0-9-]+$/.test(id))){
+      if((noId&&!id)||(!noId&&validAppId(id))){
         busy=true;
         const command={op,id,tab:m[3]};
         if(wake){const deliver=wake;wake=null;deliver(command);}else queued=command;
@@ -551,6 +561,12 @@ async function graphicHub(){
   while(!closed){
     const action=await Promise.race([dismissed,nextCommand()]);
     if(!action||closed)return null;
+    if(action.op==="listener"){
+      let result;try{result={ok:true,value:await current.run.listenerBridge(current.appContext,JSON.parse(decodeURIComponent(action.message)))};}
+      catch(e){result={ok:false,error:String(e.message||e)};}
+      try{if(!closed)await web.evaluateJavaScript("window.listenerReply("+action.id+","+JSON.stringify(result).replace(/</g,"\\u003c").replace(/\u2028/g,"\\u2028").replace(/\u2029/g,"\\u2029")+");true");}catch(_){/* client timeout reports failure */}finally{listenerBusy=false;busy=!!queued;}
+      continue;
+    }
     page.tab=action.tab;
     page.message="";delete page.messageType;delete page.retryOp;delete page.retryId;
     delete page.returning;delete page.entering;
@@ -576,10 +592,10 @@ async function graphicHub(){
           const appHTML=await run.inline(appContext,"show");
           if(typeof appHTML!=="string")throw Error("内嵌页面返回无效");
           current={run,appContext};
-          page.appHTML=appHTML;page.appName=a.name;page.appVersion=a.version;page.entering=true;
+          page.appHTML=appHTML;page.appId=a.id;page.appName=a.name;page.appVersion=a.version;page.entering=true;
         }
       }else if(action.op==="home"){
-        current=null;delete page.appHTML;delete page.appName;delete page.appVersion;
+        current=null;delete page.appHTML;delete page.appId;delete page.appName;delete page.appVersion;
       }else if(action.op==="app-action"){
         if(!current)throw Error("没有正在运行的应用");
         if(current.appContext.id==="intelligence")current.appContext.stopped=false;

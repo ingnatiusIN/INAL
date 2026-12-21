@@ -1,0 +1,12 @@
+// The only external payload is {raw, timestamp}. No network or content interpretation.
+function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx)}={}){
+  try{
+    if(typeof input==='string'){try{input=JSON.parse(input);}catch(_){throw Error('参数必须是字典或 JSON 文本');}}
+    if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).sort().join(',')!=='raw,timestamp')throw Error('只接受 raw 和 timestamp 两个参数');
+    if(typeof input.raw!=='string'||!input.raw.trim())throw Error('raw 必须为非空原文文本');
+    let timestamp=input.timestamp;if(timestamp instanceof Date){if(!Number.isFinite(timestamp.getTime()))throw Error('时间无效');timestamp=timestamp.toISOString();}
+    if(typeof timestamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp)||!Number.isFinite(Date.parse(timestamp)))throw Error('timestamp 必须是带时区的 ISO 8601 时间');
+    const record={schema:1,id:storage.token(),type:'notification',source:'shortcuts',timestamp,receivedAt:new Date().toISOString(),payload:{raw:input.raw}};
+    storage.append(record,test);return {ok:true,id:record.id,receivedAt:record.receivedAt,test};
+  }catch(e){return {ok:false,error:String(e.message||e),test};}
+}

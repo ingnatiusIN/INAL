@@ -1,4 +1,4 @@
-// INAL Nexus v0.3.9 runtime source. Bundled with hub/view.js and hub/style.css.
+// INAL Nexus v0.3.10 runtime source. Bundled with hub/view.js and hub/style.css.
 module.exports = async function(ctx) {
 const BASE = "https://raw.githubusercontent.com/ingnatiusIN/INAL/";
 const fm = FileManager.local();
@@ -28,8 +28,9 @@ function write(p, value) {
   }
   fm.move(temp,p);
 }
+const validAppId=id=>typeof id==="string"&&(/^[a-z0-9-]+$/.test(id)||id==="Fliter");
 function validate(a) {
-  if (!a || !/^[a-z0-9-]+$/.test(a.id) ||
+  if (!a || !validAppId(a.id) ||
       !/^\d+\.\d+\.\d+$/.test(a.version) ||
       !/^[a-f0-9]{40}$/.test(a.commit) ||
       a.entry !== "apps/" + a.id + "/main.js" ||
@@ -100,7 +101,7 @@ const bundledRegistry = {
   ]
 };
 if(ctx.mode==="widget"||ctx.mode==="action"){
-  const match=ctx.mode==="widget"?/^widget\/([a-z0-9-]+)$/.exec(ctx.route):/^action\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(ctx.route);
+  const match=ctx.mode==="widget"?/^widget\/([a-z0-9-]+|Fliter)$/.exec(ctx.route):/^action\/([a-z0-9-]+|Fliter)\/([a-z0-9-]+)$/.exec(ctx.route);
   if(!match)throw Error("入口参数无效");
   const installed=read(statePath,{});
   const id=match[1];
@@ -193,7 +194,7 @@ if (ctx.route === "diagnostic") {
   return;
 }
 if (ctx.route !== "hub") {
-  const match = /^app\/([a-z0-9-]+)$/.exec(ctx.route);
+  const match = /^app\/([a-z0-9-]+|Fliter)$/.exec(ctx.route);
   if (!match) throw new Error("暂不支持此入口：" + ctx.route);
   if (!Object.prototype.hasOwnProperty.call(installed, match[1])) throw new Error("应用尚未安装");
   await launch(installed[match[1]].current);
@@ -244,7 +245,7 @@ async function execute(action){
     }finally{if(fm.fileExists(stage))fm.remove(stage);}
     return "已更新至 Nexus "+m.version+"，关闭并重新打开 INAL 后生效。";
   }
-  if(!/^[a-z0-9-]+$/.test(id))throw new Error("应用 ID 无效");
+  if(!validAppId(id))throw new Error("应用 ID 无效");
   if(action.op==="install"){
     const a=registry.apps.find(x=>x.id===id);
     if(!a)throw new Error("目录中没有该应用");
@@ -267,7 +268,7 @@ async function execute(action){
 async function graphicHub(){
   const web=new WebView();
   let closed=false,busy=false,queued=null,wake=null;
-  let page={tab:"store"},current=null;
+  let page={tab:"store"},current=null,listenerBusy=false;
   function nextCommand(){
     if(queued){const q=queued;queued=null;return Promise.resolve(q);}
     return new Promise(resolve=>{wake=resolve;});
@@ -278,12 +279,19 @@ async function graphicHub(){
       if(busy&&current&&current.appContext.id==="intelligence")current.appContext.stopped=true;
       return false;
     }
-    if(!url.startsWith("https://inal.invalid/"))return true;
-    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action|sysupdate)\/([a-z0-9_-]+)\?n=\d+&tab=(store|library|settings)$/.exec(url);
-    if(m&&!closed&&!busy){
+    if(!url.startsWith("https://inal.invalid/"))return !(current&&current.appContext.id==="Fliter");
+    const listener=/^https:\/\/inal\.invalid\/listener\/(\d+)\/(.+)$/.exec(url);
+    if(listener&&current&&current.appContext.id==="Fliter"&&!busy&&!closed){
+      busy=true;listenerBusy=true;
+      const command={op:"listener",id:Number(listener[1]),message:listener[2],tab:page.tab};
+      if(wake){const deliver=wake;wake=null;deliver(command);}else queued=command;
+      return false;
+    }
+    const m=/^https:\/\/inal\.invalid\/command\/(refresh|install|uninstall|rollback|open|recovery|native|home|app-action|sysupdate)\/([a-z0-9_-]+|Fliter)\?n=\d+&tab=(store|library|settings)$/.exec(url);
+    if(m&&!closed&&(!busy||(listenerBusy&&m[1]==="home"))){
       const id=m[2]==="_"?"":m[2],op=m[1];
       const noId=["refresh","recovery","native","home","sysupdate"].includes(op);
-      if((noId&&!id)||(!noId&&/^[a-z0-9-]+$/.test(id))){
+      if((noId&&!id)||(!noId&&validAppId(id))){
         busy=true;
         const command={op,id,tab:m[3]};
         if(wake){const deliver=wake;wake=null;deliver(command);}else queued=command;
@@ -296,6 +304,12 @@ async function graphicHub(){
   while(!closed){
     const action=await Promise.race([dismissed,nextCommand()]);
     if(!action||closed)return null;
+    if(action.op==="listener"){
+      let result;try{result={ok:true,value:await current.run.listenerBridge(current.appContext,JSON.parse(decodeURIComponent(action.message)))};}
+      catch(e){result={ok:false,error:String(e.message||e)};}
+      try{if(!closed)await web.evaluateJavaScript("window.listenerReply("+action.id+","+JSON.stringify(result).replace(/</g,"\\u003c").replace(/\u2028/g,"\\u2028").replace(/\u2029/g,"\\u2029")+");true");}catch(_){/* client timeout reports failure */}finally{listenerBusy=false;busy=!!queued;}
+      continue;
+    }
     page.tab=action.tab;
     page.message="";delete page.messageType;delete page.retryOp;delete page.retryId;
     delete page.returning;delete page.entering;
@@ -321,10 +335,10 @@ async function graphicHub(){
           const appHTML=await run.inline(appContext,"show");
           if(typeof appHTML!=="string")throw Error("内嵌页面返回无效");
           current={run,appContext};
-          page.appHTML=appHTML;page.appName=a.name;page.appVersion=a.version;page.entering=true;
+          page.appHTML=appHTML;page.appId=a.id;page.appName=a.name;page.appVersion=a.version;page.entering=true;
         }
       }else if(action.op==="home"){
-        current=null;delete page.appHTML;delete page.appName;delete page.appVersion;
+        current=null;delete page.appHTML;delete page.appId;delete page.appName;delete page.appVersion;
       }else if(action.op==="app-action"){
         if(!current)throw Error("没有正在运行的应用");
         if(current.appContext.id==="intelligence")current.appContext.stopped=false;

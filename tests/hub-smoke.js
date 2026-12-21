@@ -19,7 +19,9 @@ for(const token of ["探索","我的应用","安装包大小",(demo.packageSizeB
 assert.ok(!html.includes("<script src="));
 assert.ok(hubMarkup({version:"0.2.0",apps:[{...model.apps[0],name:"<script>bad</script>"}]}).includes("&lt;script&gt;bad&lt;/script&gt;"));
 new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
-assert.ok(!code.includes("evaluateJavaScript"));
+// Listener has a narrowly scoped, post-load reply; never use JS evaluation at Hub startup.
+assert.equal((code.match(/evaluateJavaScript/g)||[]).length,1);
+assert.match(code,/if\(action\.op==="listener"\)\{[\s\S]*?await web\.evaluateJavaScript/);
 assert.ok(hubDocument(model,{tab:"library",appName:"Demo",appHTML:"<p>Counter</p>"}).includes("返回应用中心"));
 
 
