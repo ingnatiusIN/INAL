@@ -1,4 +1,4 @@
-// INAL Flux 2.0.2 — local bank ledger, schema 1 retained.
+// INAL Flux 2.1.0 — local bank ledger, schema 1 retained.
 const DAY=86400000,ZONE=28800000;
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function fmt(c){if(c==null)return "—";const a=Math.abs(c);return(c<0?"−":"")+"¥"+Math.floor(a/100).toLocaleString("en-US")+"."+String(a%100).padStart(2,"0");}
@@ -82,6 +82,94 @@ function normalizeBank(input,now=new Date()){
   return {time:bankTime(input.time,now),account,type,typeRaw,amountCents:bankCents(input.amount),balanceCents:bankCents(input.balance,true),detail:String(input.detail||"").trim(),category:"未分类",source:"cmb-shortcut",raw:String(input.raw)};
 }
 
+
+// --- Raw-text AI parsing (2.1.0): shortcut sends raw text, always queued for AI ---
+function queuePath(ctx){return FileManager.local().joinPath(ctx.dataDir,"pending-raw.json");}
+function loadQueue(ctx){
+ const fm=FileManager.local(),p=queuePath(ctx);
+ for(const f of [p,p+".bak"])if(fm.fileExists(f)){try{const q=JSON.parse(fm.readString(f));if(q&&q.schema===1&&Array.isArray(q.items))return q;}catch(e){}}
+ return{schema:1,items:[]};
+}
+function saveQueue(ctx,q){
+ const fm=FileManager.local(),p=queuePath(ctx),s=JSON.stringify(q,null,2);
+ fm.writeString(p+".tmp",s);JSON.parse(fm.readString(p+".tmp"));
+ if(fm.fileExists(p)){if(fm.fileExists(p+".bak"))fm.remove(p+".bak");fm.copy(p,p+".bak");fm.remove(p);}
+ fm.move(p+".tmp",p);
+}
+function enqueueRaw(ctx,raw,error,now=new Date()){
+ const q=loadQueue(ctx),text=String(raw).trim();
+ const dup=q.items.find(i=>i.raw===text&&i.status!=="done");
+ if(dup)return{status:"queued-duplicate",id:dup.id,pending:q.items.filter(i=>i.status!=="done").length};
+ const item={id:"q"+now.getTime().toString(36)+Math.random().toString(36).slice(2,7),raw:text,receivedAt:now.toISOString(),status:"pending",error:String(error||""),preview:null};
+ q.items.push(item);saveQueue(ctx,q);
+ return{status:"queued",id:item.id,pending:q.items.filter(i=>i.status!=="done").length};
+}
+function importRaw(ctx,payload,now=new Date()){
+ const raw=typeof payload==="string"?payload:String((payload&&payload.raw)||"");
+ if(!raw.trim())throw Error("缺少原文");
+ return enqueueRaw(ctx,raw,"",now);
+}
+function aiConfig(ctx){
+ const fm=FileManager.local();
+ const parent=ctx.dataDir.replace(/\/[^/]+$/,"");
+ const p=fm.joinPath(parent,"intelligence/settings.json");
+ let cfg=null;try{cfg=JSON.parse(fm.readString(p));}catch(e){}
+ if(!cfg||!cfg.url||!cfg.model)return null;
+ let key="";
+ try{if(typeof Keychain!=="undefined"&&Keychain.contains("inal.intelligence.provider.v1")){const sec=JSON.parse(Keychain.get("inal.intelligence.provider.v1"));if(sec.url===cfg.url)key=sec.key||"";}}catch(e){}
+ return{url:String(cfg.url).replace(/\/+$/,""),model:cfg.model,key};
+}
+function normalizeAI(item,raw,now=new Date()){
+ if(!item||item.isBill!==true)throw Error("非账单");
+ const account=/^\d{4}$/.test(String(item.account||""))?String(item.account):"0000";
+ const typeRaw=String(item.type||"");
+ const row=normalizeBank({time:item.time||stamp(now),account,type:typeRaw,amount:item.amount,balance:item.balance==null?"":item.balance,detail:String(item.detail||"").slice(0,80),raw},now);
+ row.source="ai-raw";row.category=String(item.category||"未分类").slice(0,20)||"未分类";
+ return row;
+}
+async function aiParseQueue(ctx,now=new Date()){
+ const q=loadQueue(ctx);
+ const batchItems=q.items.filter(i=>i.status==="pending"||i.status==="failed").slice(0,10);
+ if(!batchItems.length)return{status:"empty",parsed:0};
+ const cfg=aiConfig(ctx);
+ if(!cfg)throw Error("未配置 AI：请先在 Intelligence 设置服务地址、模型和密钥");
+ const prompt="你是账单抽取器。逐条判断是否为账单并抽取字段，只输出 JSON 数组，不要解释。每项格式：{\"index\":0,\"isBill\":true,\"time\":\"2026-12-20 10:46\",\"account\":\"1234\",\"type\":\"支出\",\"amount\":\"18.20\",\"balance\":\"1234.56\",\"detail\":\"商户或摘要\",\"category\":\"餐饮\"}。type 只能是 支出/收入/退款。amount/balance 为纯数字字符串，balance 不明填 null，account 不明填空字符串。非账单 isBill=false，其余字段可省略。\n原文列表：\n"+batchItems.map((it,i)=>i+". "+it.raw).join("\n");
+ const req=new Request(cfg.url+"/chat/completions");
+ req.method="POST";req.timeoutInterval=60;
+ req.headers={"Content-Type":"application/json",...(cfg.key?{Authorization:"Bearer "+cfg.key}:{})};
+ req.body=JSON.stringify({model:cfg.model,temperature:0,stream:false,messages:[{role:"user",content:prompt}]});
+ let text;try{text=await req.loadString();}catch(e){throw Error("AI 请求失败，请检查网络");}
+ if(!req.response||req.response.statusCode!==200)throw Error("AI 接口返回 "+((req.response&&req.response.statusCode)||"异常"));
+ let content;try{content=JSON.parse(text).choices[0].message.content;}catch(e){throw Error("AI 响应格式异常");}
+ const jsonText=String(content).replace(/^```(?:json)?\s*/,"").replace(/\s*```$/,"");
+ let arr;try{arr=JSON.parse(jsonText);}catch(e){throw Error("AI 未返回有效 JSON");}
+ if(!Array.isArray(arr))throw Error("AI 未返回数组");
+ let parsed=0,nonBill=0,failed=0;
+ for(const item of arr){
+  const target=batchItems[item&&item.index];if(!target)continue;
+  if(item.isBill!==true){target.status="done";target.error="非账单，已丢弃";target.preview=null;nonBill++;continue;}
+  try{target.preview=normalizeAI(item,target.raw,now);target.status="preview";target.error="";parsed++;}
+  catch(e){target.status="failed";target.error="AI 结果校验失败："+e.message;failed++;}
+ }
+ for(const it of batchItems)if(it.status==="pending"){it.status="failed";it.error="AI 未返回该条结果";failed++;}
+ saveQueue(ctx,q);
+ return{status:"parsed",parsed,nonBill,failed,pending:q.items.filter(i=>i.status!=="done").length};
+}
+function confirmPreview(ctx,id){
+ const q=loadQueue(ctx);let rows=[],targets=[];
+ for(const it of q.items)if(it.status==="preview"&&it.preview&&(!id||it.id===id)){rows.push(it.preview);targets.push(it);}
+ if(!rows.length)throw Error("没有可入账的预览");
+ const r=importRows(ctx,rows);
+ for(const it of targets){it.status="done";it.error="";it.preview=null;}
+ saveQueue(ctx,q);
+ return{...r,confirmed:targets.length};
+}
+function rejectPreview(ctx,id){
+ const q=loadQueue(ctx);const it=q.items.find(i=>i.id===id);
+ if(!it)throw Error("队列项不存在");
+ it.status="done";it.error="已拒绝";it.preview=null;saveQueue(ctx,q);
+ return{status:"rejected",id};
+}
 function importRows(ctx,rows){
  return storage(ctx).update(l=>{
   const keys=new Set(l.transactions.filter(t=>t.raw).map(t=>String(t.account||"")+"\u0000"+String(t.raw).trim())),ids=new Set(l.transactions.map(t=>t.id));
@@ -162,12 +250,40 @@ function txList(txs,limit){
  return txs.slice(0,limit).map(t=>{const k=dateKey(day(t.time)),head=k!==last?'<div class="fx-date">'+esc(k)+'</div>':"";last=k;const kind=t.typeRaw||(t.type==="income"?"收入":"支出");return head+'<div class="fx-row"><div><b>'+esc(t.detail||kind)+'</b><small>'+esc(stamp(t.time).slice(11)+" · "+kind+(t.account?" · 尾号 "+t.account:"")+(bank(t)?"":" · 旧记录，不计入银行统计"))+'</small></div><div class="fx-amount">'+(t.type==="income"?"+":"−")+fmt(t.amountCents)+(t.balanceCents!=null?'<small>余额 '+fmt(t.balanceCents)+'</small>':"")+'</div></div>';}).join("");
 }
 const CSS='<style>.fx{--blue:#4576C5;--mint:#258C78;--ink:#17202C;--muted:#657181;--paper:#FAFAFC;--line:#DCE2EA;--soft:#E9EDF3;color:var(--ink);font:15px -apple-system,"PingFang SC",sans-serif;max-width:720px;margin:auto;min-width:0}@media(prefers-color-scheme:dark){.fx{--blue:#82AFFF;--mint:#65D6BF;--ink:#E9EFF6;--muted:#A0AABA;--paper:#17191E;--line:#343D49;--soft:#262C35}}.fx *{box-sizing:border-box}.fx button{font:inherit;color:var(--ink);background:none;border:0;min-height:44px;padding:8px 10px}.fx button:disabled{opacity:.35}.fx .fx-filter{display:flex;gap:3px;background:var(--soft);border-radius:13px;padding:3px}.fx-filter button{flex:1;border-radius:10px;font-weight:550}.fx-filter .on{background:var(--paper);box-shadow:0 1px 3px #00000012}.fx-meta,.fx-date,.fx small,.fx-sub{font-size:12px;color:var(--muted);line-height:1.5}.fx-meta,.fx-month{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}.fx-month button{font-size:23px;min-width:44px}.fx-section{padding:17px 0;border-bottom:1px solid var(--line)}.fx-section h2,.fx-list h2{font-size:16px;margin:0 0 7px;font-weight:600;color:var(--ink)}.fx-value{font-size:clamp(29px,8vw,40px);line-height:1.2;font-weight:650;letter-spacing:-.8px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.fx-balance .fx-value{color:var(--blue)}.fx-spent .fx-value{color:var(--mint)}.fx-sub{min-height:18px;margin:4px 0 6px}.fx-graph{width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none;outline-offset:2px}.fx-graph svg{display:block;width:100%;height:auto}.fx-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}.fx-legend i{display:inline-block;width:17px;border-top:2px solid var(--mint);vertical-align:middle;margin-right:5px}.fx-legend .avg{border-top:1.5px dashed var(--muted)}.fx-list{padding:21px 0 12px}.fx-listhead{display:flex;align-items:center;justify-content:space-between;gap:8px}.fx-date{padding:13px 0 4px;font-weight:600}.fx-row{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}.fx-row>div:first-child{min-width:0;flex:1}.fx-row b{font-size:14px;font-weight:550;overflow-wrap:anywhere;white-space:pre-wrap}.fx-row small{display:block;margin-top:4px;overflow-wrap:anywhere}.fx-amount{text-align:right;font-weight:600;max-width:48%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.fx-empty,.fx-warning{padding:14px;border-radius:12px;background:var(--soft);color:var(--muted);font-size:13px;line-height:1.6}.fx-warning{margin:10px 0}.fx-more button{width:100%;margin-top:10px;border-radius:12px;background:var(--soft)}.fx-note{color:var(--muted);font-size:11px;line-height:1.65;margin:12px 0 20px}</style>';
+
+function pendingHTML(ctx){
+ let q;try{q=loadQueue(ctx);}catch(e){return "";}
+ const active=q.items.filter(i=>i.status!=="done");
+ if(!active.length)return "";
+ const previews=active.filter(i=>i.status==="preview"&&i.preview);
+ let h='<section class="fx-section fx-pending"><h2>待 AI 解析 · '+active.length+' 条</h2>';
+ if(active.some(i=>i.status==="pending"||i.status==="failed"))h+=btn("ai-parse","AI 解析");
+ if(previews.length>1)h+=btn("ai-confirm-all","全部入账");
+ for(const it of active){
+  if(it.status==="preview"&&it.preview){const r=it.preview;
+   h+='<div class="fx-row"><div><b>'+esc(r.detail||r.typeRaw)+'</b><small>'+esc(stamp(r.time)+" · "+r.typeRaw+" · 尾号 "+r.account+" · "+(r.category||""))+'</small></div><div class="fx-amount">'+(r.type==="income"?"+":"−")+fmt(r.amountCents)+'</div></div>'
+     +'<div>'+btn("ai-confirm-"+it.id,"入账")+btn("ai-reject-"+it.id,"拒绝")+'</div>';
+  }else{
+   h+='<div class="fx-row"><div><b>'+esc(it.raw.slice(0,60))+'</b><small>'+esc(stamp(it.receivedAt)+(it.error?" · "+it.error:" · 待解析"))+'</small></div></div>'
+     +'<div>'+btn("ai-reject-"+it.id,"丢弃")+'</div>';
+  }
+ }
+ return h+'</section>';
+}
+async function handleAIAction(ctx,action){
+ if(action==="ai-parse")return aiParseQueue(ctx);
+ if(action==="ai-confirm-all")return confirmPreview(ctx,null);
+ if(action.startsWith("ai-confirm-"))return confirmPreview(ctx,action.slice(11));
+ if(action.startsWith("ai-reject-"))return rejectPreview(ctx,action.slice(10));
+ return null;
+}
 function render(ctx,u=getUI(ctx),now=new Date()){
  let loaded;try{loaded=storage(ctx).load();}catch(e){return CSS+'<div class="fx"><p class="fx-warning">账本暂不可读，未修改任何数据。请保留主文件与备份。</p>'+btn("refresh","重试")+'</div>';}
  const s=calculate(loaded.ledger,u,now),m=s.u.mode,period=m==="week"?"近7天":m==="month"?s.u.month:"全部",range=dateKey(s.start)+" — "+dateKey(s.end),when=s.rangeBalanceTime;
  return CSS+'<div class="fx"><div class="fx-filter">'+btn("week","近7天",m==="week")+btn("month","按月",m==="month")+btn("all","全部",m==="all")+'</div>'
  +(m==="month"?'<div class="fx-month">'+btn("prev","‹",false,s.u.month==="1900-01")+'<b>'+esc(s.u.month.replace("-","年")+"月")+'</b>'+btn("next","›",false,s.u.month===monthKey(s.today))+'</div>':"")
  +'<div class="fx-meta"><span>'+esc(range)+'</span>'+btn("refresh","刷新")+'</div>'+(loaded.warning?'<p class="fx-warning">'+esc(loaded.warning)+'</p>':"")
+ +pendingHTML(ctx)
  +'<section class="fx-section fx-balance"><h2>'+(s.end===s.today?"剩余余额":"期末最近报告余额")+(s.account?" · 尾号 "+esc(s.account):"")+'</h2><div class="fx-value">'+fmt(s.rangeBalance)+'</div><div class="fx-sub">'+(when?"银行报告 "+esc(stamp(when)):"暂无银行余额记录")+'</div>'+chart(s.points,"balance",s.monthly)+'</section>'
  +'<section class="fx-section fx-spent"><h2>'+esc(m==="week"?"近7天支出":m==="month"?"选定月份支出":"累计支出")+'</h2><div class="fx-value">'+fmt(s.rangeSpent)+'</div><div class="fx-sub">今日已记录支出 '+fmt(s.todaySpent)+'</div>'+chart(s.points,"spent",s.monthly)+'<div class="fx-legend"><span><i></i>已记录支出</span><span><i class="avg"></i>'+(s.monthly?"近3月":"近7日")+'有记录均值</span><span>空心 / 虚线：未结束</span></div></section>'
  +'<section class="fx-list"><div class="fx-listhead"><h2>流水</h2><small>'+s.txs.length+' 笔 · '+esc(period)+'</small></div>'+txList(s.txs,s.u.page*30)+(s.txs.length>s.u.page*30?'<div class="fx-more">'+btn("more","加载更多")+'</div>':"")+'</section>'
@@ -182,17 +298,22 @@ function changeUI(u,action,now=new Date()){
 }
 async function run(ctx){
  const web=new WebView();let closed=false,wake=null,queued=null,busy=false;
- web.shouldAllowRequest=req=>{const url=String(req.url||"");if(!url.startsWith("https://inal.invalid/flux/"))return true;const m=/^https:\/\/inal\.invalid\/flux\/([a-z-]+)$/.exec(url);if(m&&!busy&&!closed){busy=true;if(wake){const deliver=wake;wake=null;deliver(m[1]);}else queued=m[1];}return false;};
+ web.shouldAllowRequest=req=>{const url=String(req.url||"");if(!url.startsWith("https://inal.invalid/flux/"))return true;const m=/^https:\/\/inal\.invalid\/flux\/([a-z0-9-]+)$/.exec(url);if(m&&!busy&&!closed){busy=true;if(wake){const deliver=wake;wake=null;deliver(m[1]);}else queued=m[1];}return false;};
  function page(){return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><style>body{background:#fafafc;margin:0;padding:max(108px,calc(env(safe-area-inset-top,0px) + 66px)) 20px 32px}@media(prefers-color-scheme:dark){body{background:#17191e;color:#e9eff6}}h1{font:650 30px -apple-system,sans-serif;margin:0 0 20px}</style><body><h1>Flux</h1>'+render(ctx)+'<script>document.addEventListener("click",function(e){var b=e.target.closest("button[data-app-action]");if(b&&!b.disabled)location.href="https://inal.invalid/flux/"+b.dataset.appAction;});</script></body></html>';}
  await web.loadHTML(page());const dismissed=web.present(true).then(()=>{closed=true;return null;});
- while(!closed){const action=await Promise.race([dismissed,queued?Promise.resolve(queued):new Promise(r=>wake=r)]);queued=null;if(!action||closed)return;const u=changeUI(getUI(ctx),action);if(action!=="refresh")saveUI(ctx,u);await web.loadHTML(page());busy=false;}
+ while(!closed){const action=await Promise.race([dismissed,queued?Promise.resolve(queued):new Promise(r=>wake=r)]);queued=null;if(!action||closed)return;if(action.startsWith("ai-")){try{await handleAIAction(ctx,action);}catch(e){}}else{const u=changeUI(getUI(ctx),action);if(action!=="refresh")saveUI(ctx,u);}await web.loadHTML(page());busy=false;}
 }
-run.inline=async function(ctx,action){const u=changeUI(getUI(ctx),action);if(action!=="show"&&action!=="refresh")saveUI(ctx,u);return render(ctx,u);};
+run.inline=async function(ctx,action){
+ if(action.startsWith("ai-")){let notice="";try{await handleAIAction(ctx,action);}catch(e){notice=e.message;}
+  const html=render(ctx,getUI(ctx));return notice?html.replace('<div class="fx">','<div class="fx"><p class="fx-warning">'+esc(notice)+'</p>'):html;}
+ const u=changeUI(getUI(ctx),action);if(action!=="show"&&action!=="refresh")saveUI(ctx,u);return render(ctx,u);};
 run.action=async function(ctx,action,payload){
  if(action==="validate"){normalizeBank(payload);return{status:"valid",written:false};}
  if(action==="import")return importRows(ctx,[normalizeBank(payload)]);
  if(action==="validate-batch")return{status:"valid",count:batch(payload).length,written:false};
  if(action==="import-batch")return importRows(ctx,batch(payload));
+ if(action==="import-raw")return importRaw(ctx,payload);
+ if(action==="pending")return{pending:loadQueue(ctx).items.filter(i=>i.status!=="done").length};
  if(action==="read")return totals(ctx);
  if(action==="widget-check"){const result={};for(const family of ["small","medium"]){try{const r=await renderWidget(ctx,family);result[family]=r.warning||"ok";}catch(e){result[family]=String(e).slice(0,180);}}return result;}
  throw Error("未知 Flux Action");
@@ -284,4 +405,5 @@ run.widget=async function(ctx,family){
   return w;
  }
 };
+run._test={loadQueue,saveQueue,enqueueRaw,importRaw,aiConfig,normalizeAI,aiParseQueue,confirmPreview,rejectPreview,pendingHTML};
 module.exports=run;
