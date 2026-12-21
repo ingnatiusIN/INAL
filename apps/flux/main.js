@@ -210,7 +210,9 @@ function calculate(ledger,ui,now=new Date()){
  const sorted=ledger.transactions.map((t,i)=>({t,i,ms:Date.parse(t.time)})).filter(x=>x.ms<=now.getTime()).sort((a,b)=>a.ms-b.ms||a.i-b.i).map(x=>x.t);
  const banks=sorted.filter(bank),snapshots=banks.filter(t=>t.balanceCents!=null),latest=snapshots[snapshots.length-1]||null,account=latest?String(latest.account):banks.length?String(banks[banks.length-1].account):null;
  const accountCount=new Set(banks.map(t=>String(t.account))).size,byDay=new Map(),byMonth=new Map();
- for(const t of banks){const d=day(t.time),m=monthKey(d),v=t.type==="expense"?t.amountCents:0;byDay.set(d,add(byDay.get(d)||0,v));byMonth.set(m,add(byMonth.get(m)||0,v));}
+ // Income/refunds never touch spending stats: only expense records create spent points,
+ // so adding income cannot change daily/monthly spent, averages, or todaySpent.
+ for(const t of banks){if(t.type!=="expense")continue;const d=day(t.time),m=monthKey(d);byDay.set(d,add(byDay.get(d)||0,t.amountCents));byMonth.set(m,add(byMonth.get(m)||0,t.amountCents));}
  let start=today-6,end=today,monthly=false;
  if(u.mode==="month"){start=monthStart(u.month);end=Math.min(today,monthStart(shiftMonth(u.month,1))-1);}
  if(u.mode==="all"){start=monthStart(monthKey(sorted.length?day(sorted[0].time):today));monthly=true;}
@@ -222,7 +224,7 @@ function calculate(ledger,ui,now=new Date()){
   points.push({label:monthly?m:dateKey(d),balance:last?last.balanceCents:null,balanceTime:last?last.time:null,spent:map.has(key)?map.get(key):null,avg:avg(key),partial:stop===today});d=stop+1;
  }
  const txs=sorted.filter(t=>day(t.time)>=start&&day(t.time)<=end).reverse(),rangeBank=txs.filter(bank),lastPoint=points[points.length-1];
- return{u,points,txs,latest,account,accountCount,rangeSpent:rangeBank.length?rangeBank.reduce((s,t)=>add(s,t.type==="expense"?t.amountCents:0),0):null,todaySpent:byDay.has(today)?byDay.get(today):null,rangeBalance:lastPoint?lastPoint.balance:null,rangeBalanceTime:lastPoint?lastPoint.balanceTime:null,start,end,today,monthly,legacyCount:txs.filter(t=>!bank(t)).length};
+ return{u,points,txs,latest,account,accountCount,rangeSpent:rangeBank.some(t=>t.type==="expense")?rangeBank.reduce((s,t)=>add(s,t.type==="expense"?t.amountCents:0),0):null,todaySpent:byDay.has(today)?byDay.get(today):null,rangeBalance:lastPoint?lastPoint.balance:null,rangeBalanceTime:lastPoint?lastPoint.balanceTime:null,start,end,today,monthly,legacyCount:txs.filter(t=>!bank(t)).length};
 }
 function totals(ctx){const l=storage(ctx).load(),s=calculate(l.ledger,{mode:"week"});return{balance:s.latest?s.latest.balanceCents:null,spent:s.todaySpent,lastTime:s.latest?s.latest.time:null,account:s.account,accountCount:s.accountCount,warning:l.warning||null};}
 function geometry(points,key){

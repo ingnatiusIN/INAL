@@ -18,6 +18,14 @@ let s=api.calculate(ledger,{mode:"week"},now);assert.equal(s.points.length,7);as
 s=api.calculate(ledger,{mode:"month",month:"2026-11"},now);assert.equal(s.points.length,30);assert.equal(s.rangeSpent,null);assert.equal(s.rangeBalance,null);
 s=api.calculate(ledger,{mode:"month",month:"2026-12"},now);assert.equal(s.points.length,20);s=api.calculate(ledger,{mode:"all"},now);assert.equal(s.points.length,1);assert.equal(s.points[0].spent,4820);
 s=api.calculate({dataVersion:1,transactions:[]},{mode:"week"},now);assert.equal(s.rangeBalance,null);assert.equal(s.todaySpent,null);
+// Income must not change spending: income-only ledger has no spent points/totals,
+// and adding income to an expense ledger leaves every spent figure identical.
+const incomeOnly={dataVersion:1,transactions:[tx({time:"2026-12-20T04:00:00Z",type:"income",typeRaw:"收入",amountCents:109254,balanceCents:124851},20)]};
+s=api.calculate(incomeOnly,{mode:"week"},now);assert.equal(s.rangeSpent,null);assert.equal(s.todaySpent,null);assert.equal(s.points[6].spent,null);
+const before=api.calculate(ledger,{mode:"week"},now),after=api.calculate({...ledger,transactions:[...ledger.transactions,tx({time:"2026-12-18T04:00:00Z",type:"income",typeRaw:"转入",amountCents:500000,balanceCents:999999},21),tx({time:"2026-12-20T05:00:00Z",type:"income",typeRaw:"退款",amountCents:8888,balanceCents:888888},22)]},{mode:"week"},now);
+assert.equal(after.rangeSpent,before.rangeSpent);assert.equal(after.todaySpent,before.todaySpent);
+assert.deepEqual(after.points.map(p=>[p.spent,p.avg]),before.points.map(p=>[p.spent,p.avg]));
+assert.equal(api.monthBars(incomeOnly,now).total,0);
 s=api.calculate({...ledger,transactions:[...ledger.transactions,tx({time:"2026-12-20T04:00:00Z",account:"0002",balanceCents:700,amountCents:100},7)]},{mode:"week"},now);assert.equal(s.account,"0002");assert.equal(s.rangeBalance,700);assert.equal(s.todaySpent,1920);
 s=api.calculate({...ledger,transactions:[...ledger.transactions,tx({time:"2026-10-01T04:00:00Z",source:"manual",account:"",balanceCents:null},8)]},{mode:"all"},now);assert.equal(s.points.length,3);assert.equal(s.txs.length,6);assert.equal(s.points[0].spent,null);
 assert.equal(api.changeUI({mode:"month",month:"2026-01",page:1},"prev",now).month,"2025-12");assert.equal(api.changeUI({mode:"month",month:"2026-12",page:1},"next",now).month,"2026-12");
