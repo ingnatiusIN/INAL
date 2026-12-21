@@ -9,9 +9,9 @@ function listenerSession(ctx){
         case 'archive':return db.archive(data);
         case 'detail':return db.detail(data.id);
         case 'copyScript':Pasteboard.copyString(LISTENER_SHORTCUT);return '接收脚本已复制。';
-        case 'copyParams':Pasteboard.copyString(JSON.stringify({raw:'信息原文',timestamp:'2026-12-21T12:00:00+08:00'},null,2));return '参数示例已复制（请替换为自动化变量）。';
+        case 'copyParams':Pasteboard.copyString(JSON.stringify({raw:'信息原文',name:'应用名称',timestamp:'2026-12-21T12:00:00+08:00'},null,2));return '参数示例已复制（请替换为自动化变量）。';
         case 'test':{
-          const r=listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';
+          const r=listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',name:'Listener 测试',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';
         }
         default:throw Error('未知操作');
       }
@@ -27,7 +27,7 @@ async function listenerRun(ctx){
     if(m&&!busy&&!closed){busy=true;(async()=>{let result;try{result={ok:true,value:await session.bridge(JSON.parse(decodeURIComponent(m[2])))};}catch(e){result={ok:false,error:String(e.message||e)};}try{if(!closed)await web.evaluateJavaScript(listenerReplyCode(Number(m[1]),result));}catch(_){}finally{busy=false;}})();}
     return false;
   };
-  await web.loadHTML('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;background:#0C100F}</style></head><body>'+session.html()+'</body></html>');await web.present(true);closed=true;
+  await web.loadHTML('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;background:#F7F8F4}</style></head><body>'+session.html()+'</body></html>');await web.present(true);closed=true;
 }
 listenerRun.inline=async(ctx,action)=>{if(action!=='show')throw Error('无效界面操作');ctx.listenerSession=listenerSession(ctx);return ctx.listenerSession.html();};
 listenerRun.listenerBridge=async(ctx,msg)=>{if(!ctx.listenerSession)throw Error('Listener 未打开');return ctx.listenerSession.bridge(msg);};

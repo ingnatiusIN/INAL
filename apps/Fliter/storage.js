@@ -4,7 +4,7 @@ function listenerStorage(ctx, fm=FileManager.local()) {
   const mkdir=p=>{if(!fm.fileExists(p)){try{fm.createDirectory(p,true);}catch(e){if(!fm.fileExists(p))throw e;}}};
   const day=d=>{const t=new Date(d);return [t.getFullYear(),String(t.getMonth()+1).padStart(2,'0'),String(t.getDate()).padStart(2,'0')].join('-');};
   const idPattern=/^[a-z0-9-]{15,100}$/;
-  const valid=r=>r&&r.schema===1&&idPattern.test(r.id)&&r.type==='notification'&&r.source==='shortcuts'&&typeof r.timestamp==='string'&&Number.isFinite(Date.parse(r.timestamp))&&Number.isFinite(Date.parse(r.receivedAt))&&r.payload&&typeof r.payload.raw==='string';
+  const valid=r=>r&&r.schema===1&&idPattern.test(r.id)&&r.type==='notification'&&r.source==='shortcuts'&&typeof r.timestamp==='string'&&Number.isFinite(Date.parse(r.timestamp))&&Number.isFinite(Date.parse(r.receivedAt))&&r.payload&&typeof r.payload.raw==='string'&&(r.payload.name===undefined||(typeof r.payload.name==='string'&&!!r.payload.name.trim()));
   const read=p=>JSON.parse(fm.readString(p));
   function token(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);}
   function writeNew(path,value){
@@ -30,20 +30,20 @@ function listenerStorage(ctx, fm=FileManager.local()) {
     lastFingerprint=fp;issues=0;bytes=totalBytes;rows=[];byId=new Map();const present=new Set(paths.map(p=>p.path));
     for(const p of cached.keys())if(!present.has(p))cached.delete(p);
     for(const p of paths){try{
-      let meta=cached.get(p.path);if(!meta||meta.size!==p.size||meta.modified!==p.modified){const r=read(p.path);if(!valid(r)||r.id!==p.id||byId.has(r.id))throw Error('invalid');meta={id:r.id,source:r.source,type:r.type,timestamp:r.timestamp,receivedAt:r.receivedAt,date:p.date,path:p.path,size:p.size,modified:p.modified};cached.set(p.path,meta);}
+      let meta=cached.get(p.path);if(!meta||meta.size!==p.size||meta.modified!==p.modified){const r=read(p.path);if(!valid(r)||r.id!==p.id||byId.has(r.id))throw Error('invalid');meta={id:r.id,source:r.source,name:r.payload.name||'',type:r.type,timestamp:r.timestamp,receivedAt:r.receivedAt,date:p.date,path:p.path,size:p.size,modified:p.modified};cached.set(p.path,meta);}
       if(byId.has(meta.id))throw Error('duplicate id');rows.push(meta);byId.set(meta.id,meta);
     }catch(_){cached.delete(p.path);issues++;}}
     rows.sort((a,b)=>Date.parse(b.receivedAt)-Date.parse(a.receivedAt)||b.id.localeCompare(a.id));
     // Persistent index is a disposable snapshot. Raw files are always enumerated and validated; a
     // failed or stale index can never hide a committed record. Do not mutate raw files on recovery.
-    let temp;try{mkdir(index);const target=join(index,'sources.json'),snapshot={schema:1,count:rows.length,records:rows.map(({id,date,source,receivedAt,size})=>({id,date,source,receivedAt,size}))};
+    let temp;try{mkdir(index);const target=join(index,'sources.json'),snapshot={schema:1,count:rows.length,records:rows.map(({id,date,source,name,receivedAt,size})=>({id,date,source,name,receivedAt,size}))};
       temp=join(index,'sources-'+token()+'.tmp');fm.writeString(temp,JSON.stringify(snapshot));JSON.parse(fm.readString(temp));if(fm.fileExists(target))fm.remove(target);fm.move(temp,target);indexWarning=false;
     }catch(_){indexWarning=true;}finally{if(temp&&fm.fileExists(temp))try{fm.remove(temp);}catch(_){}}
   }
   function extraSize(dir){if(!fm.fileExists(dir))return 0;let n=0;for(const name of fm.listContents(dir)){const p=join(dir,name);try{n+=fm.isDirectory(p)?extraSize(p):fm.fileSize(p);}catch(_){}}return n;}
-  function stats(now=Date.now()) {scan();const today=day(now),recent=rows.filter(m=>{const age=now-Date.parse(m.receivedAt);return age>=0&&age<3600000;}).slice(0,100);return {count:rows.length,today:rows.filter(r=>day(r.receivedAt)===today).length,last:rows[0]?.receivedAt||null,bytes:bytes+extraSize(index)+extraSize(join(root,"tests")),issues,indexWarning,recent:recent.map(({id,receivedAt})=>({id,receivedAt})),dates:[...new Set(rows.map(r=>day(r.receivedAt)))],sourceCount:rows.filter(r=>r.source==='shortcuts').length};}
+  function stats(now=Date.now()) {scan();const today=day(now),recent=rows.filter(m=>{const age=now-Date.parse(m.receivedAt);return age>=0&&age<3600000;}).slice(0,100);const apps=new Map();for(const r of rows){if(!r.name)continue;const a=apps.get(r.name)||{name:r.name,total:0,today:0};a.total++;if(day(r.receivedAt)===today)a.today++;apps.set(r.name,a);}return {todayDate:today,apps:[...apps.values()].sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name)),count:rows.length,today:rows.filter(r=>day(r.receivedAt)===today).length,last:rows[0]?.receivedAt||null,bytes:bytes+extraSize(index)+extraSize(join(root,"tests")),issues,indexWarning,recent:recent.map(({id,receivedAt})=>({id,receivedAt})),dates:[...new Set(rows.map(r=>day(r.receivedAt)))],sourceCount:rows.filter(r=>r.source==='shortcuts').length};}
   function detail(id){scan();const m=byId.get(id);if(!m)throw Error('记录不可用');const r=read(m.path);if(!valid(r)||r.id!==id)throw Error('原始记录损坏');return r;}
-  function archive({query='',date='',source='',offset=0}={}){scan();if(typeof query!=='string'||typeof date!=='string'||typeof source!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('筛选参数无效');const q=query.toLocaleLowerCase();let matches=[];for(const m of rows){if(date&&day(m.receivedAt)!==date||source&&m.source!==source)continue;if(q){try{const r=read(m.path);if(!valid(r)||r.id!==m.id)continue;if(![r.payload.raw,r.timestamp,r.receivedAt,r.source,r.id].some(s=>s.toLowerCase().includes(q)))continue;}catch(_){continue;}}matches.push(m);}
-    return {total:matches.length,offset,items:matches.slice(offset,offset+50).map(({id,source,receivedAt})=>({id,source,receivedAt,date:day(receivedAt)}))};}
+  function archive({query='',date='',source='',name='',offset=0}={}){scan();if(typeof query!=='string'||typeof date!=='string'||typeof source!=='string'||typeof name!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('筛选参数无效');const q=query.toLocaleLowerCase();let matches=[];for(const m of rows){if(date&&day(m.receivedAt)!==date||source&&m.source!==source||name&&m.name!==name)continue;if(q){try{const r=read(m.path);if(!valid(r)||r.id!==m.id)continue;if(![r.payload.raw,r.timestamp,r.receivedAt,r.source,r.payload.name||'',r.id].some(s=>s.toLowerCase().includes(q)))continue;}catch(_){continue;}}matches.push(m);}
+    return {total:matches.length,offset,items:matches.slice(offset,offset+50).map(({id,source,name,receivedAt})=>({id,source,name,receivedAt,date:day(receivedAt)}))};}
   return {append,stats,archive,detail,token};
 }

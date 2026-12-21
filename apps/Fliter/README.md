@@ -8,17 +8,17 @@
 3. 快捷指令自动化中选择通知触发器（若当前系统提供），将实际可获取的信息原文和带时区的 ISO 8601 原始事件时间组成字典；在 Scriptable 的「运行脚本」动作中选择接收器并填入 Parameter：
 
 ```json
-{"raw":"信息原文", "timestamp":"2026-12-21T12:00:00+08:00"}
+{"raw":"信息原文", "timestamp":"2026-12-21T12:00:00+08:00", "name":"微信"}
 ```
 
-仅传入上述两个键。时间字段须为真实可获得的事件时间；若不可获取，不伪造。保留原文完整的换行、空格、Unicode，不去重、不解析；接收时间由程序生成。返回 `{ok:true,id,receivedAt,test:false}` 或 `{ok:false,error}`，调用方应检查 `ok`。重复手动重试可能因上次提交后反馈丢失而形成独立记录，符合不自动去重原则。内置测试通过同一接收逻辑写入隔离 `tests` 目录，不计入正式统计；测试不是通知自动化端到端真机验收。
+仅传入上述三个键。name 使用通知 App 属性的应用名称文本。时间字段须为真实可获得的事件时间；若不可获取，不伪造。保留原文完整的换行、空格、Unicode，不去重、不解析；接收时间由程序生成。返回 `{ok:true,id,receivedAt,test:false}` 或 `{ok:false,error}`，调用方应检查 `ok`。重复手动重试可能因上次提交后反馈丢失而形成独立记录，符合不自动去重原则。内置测试通过同一接收逻辑写入隔离 `tests` 目录，不计入正式统计；测试不是通知自动化端到端真机验收。
 
 Apple 的 [通知事件触发器](https://support.apple.com/zh-hans/guide/shortcuts/apd932ff833f/ios) 文档列出 App 和通知字段筛选；实际可传出的完整通知内容、锁屏/后台运行、连续与并发接收、重启后可用性必须使用目标 iOS + Scriptable 真机验证。不要把通知触发器可用等同于能读取所有通知。
 
 ## 本地结构
 `FileManager.local().documentsDirectory()/INAL-Hub/data/Fliter/`
 
-- `records/notification/YYYY-MM-DD/<id>.json`：原始事件，包括 `schema,id,type,source,timestamp,receivedAt,payload.raw`；目录按本机接收日期；原始文件通过独立临时文件验证后移入最终路径，重复 ID 拒绝写入。
+- `records/notification/YYYY-MM-DD/<id>.json`：原始事件，包括 `schema,id,type,source,timestamp,receivedAt,payload.raw,payload.name`；目录按本机接收日期；原始文件通过独立临时文件验证后移入最终路径，重复 ID 拒绝写入。
 - `index/sources.json`：可重建的衍生索引；每个会话扫描原始文件并缓存元数据，检测文件变化后重建，损坏/遗失不遮蔽原记录。
 - `tests/YYYY-MM-DD/<id>.json`：隔离的显式接收测试。永久保留，正式记录统计排除测试。
 
@@ -27,7 +27,7 @@ Nexus 程序安装路径与数据分离，更新不覆盖 `data/Fliter`。接收
 ## 源码与构建
 `receiver.js`、`storage.js`、`ui.js`、`ui.css`、`app.js`、`shortcut.js` → `node scripts/build-listener.js` → `main.js`。
 
-Nexus 仅增加精确 `Fliter` ID 特例、Listener 全屏内嵌入口与本地查询桥（仅已打开 Listener 才处理）。沿用现有 Ionic 派生左边缘返回和进入转场；内部普通区域横向滑动。桥使用已有 `shouldAllowRequest` 拦截保留域名、页面加载后一次性 JS 回复（无启动前调用及长驻 callback），仅在 Listener 生效；设备兼容性待验收。应用包含无新增运行时依赖的 CSS/Canvas 雷达、原文搜索和只读展示；3 秒前台刷新，50 条分页，12 秒旋转，60 分钟 / 100 个最新光点。减少动态效果与页面不可见暂停。界面按用户明确要求采用固定深色 Signal 方案，未添加浅色替代。设计过程参考 Anthropic `frontend-design` 指南（仅阅读，未引入运行代码/依赖）。
+Nexus 仅增加精确 `Fliter` ID 特例、Listener 全屏内嵌入口与本地查询桥（仅已打开 Listener 才处理）。沿用现有 Ionic 派生左边缘返回和进入转场；内部普通区域横向滑动。桥使用已有 `shouldAllowRequest` 拦截保留域名、页面加载后一次性 JS 回复（无启动前调用及长驻 callback），仅在 Listener 生效；设备兼容性待验收。应用包含无新增运行时依赖的 SVG 环形统计图、应用名称搜索与筛选、原文只读展示；3 秒前台刷新，50 条分页，今日/累计以本机接收日期统计。页面不可见暂停，无持续绘图循环。按用户确认采用固定浅色 Overview 方案；旧记录保留原文，不迁移，不纳入按应用统计。设计过程参考 Anthropic `frontend-design` 指南（仅阅读，未引入运行代码/依赖）。
 
 ## 测试记录（开发机）
 - `node tests/listener.test.js`：PASS，108 次独立写入、原文保留、异常参数、分页与搜索、索引重建、损坏文件、测试隔离、写入失败、独立接收脚本模拟。
