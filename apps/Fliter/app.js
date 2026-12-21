@@ -22,7 +22,8 @@ function listenerReplyCode(id,result){return 'window.listenerReply('+id+','+JSON
 async function listenerRun(ctx){
   const session=listenerSession(ctx),web=new WebView();let closed=false,busy=false;
   web.shouldAllowRequest=req=>{
-    const m=/^https:\/\/inal\.invalid\/listener\/(\d+)\/(.+)$/.exec(String(req.url||''));
+    const url=String(req.url||'');if(url===''||/^(about:|data:|blob:)/.test(url))return true;
+    const m=/^https:\/\/inal\.invalid\/listener\/(\d+)\/(.+)$/.exec(url);
     if(m&&!busy&&!closed){busy=true;(async()=>{let result;try{result={ok:true,value:await session.bridge(JSON.parse(decodeURIComponent(m[2])))};}catch(e){result={ok:false,error:String(e.message||e)};}try{if(!closed)await web.evaluateJavaScript(listenerReplyCode(Number(m[1]),result));}catch(_){}finally{busy=false;}})();}
     return false;
   };

@@ -279,6 +279,7 @@ async function graphicHub(){
       if(busy&&current&&current.appContext.id==="intelligence")current.appContext.stopped=true;
       return false;
     }
+    if(url===""||/^(about:|data:|blob:)/.test(url))return true;
     if(!url.startsWith("https://inal.invalid/"))return !(current&&current.appContext.id==="Fliter");
     const listener=/^https:\/\/inal\.invalid\/listener\/(\d+)\/(.+)$/.exec(url);
     if(listener&&current&&current.appContext.id==="Fliter"&&!busy&&!closed){
