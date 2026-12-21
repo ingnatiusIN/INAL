@@ -207,10 +207,37 @@ function nativeChart(points,key,color,muted,width,height){
  });
  return dc.getImage();
 }
+// Month daily-expense bars (iCost-style medium widget). Same口径 as in-app month
+// spending: bank expenses only, refunds stay income and do not offset.
+function monthBars(ledger,now=new Date()){
+ const today=day(now),mk=monthKey(today),start=monthStart(mk),days=monthStart(shiftMonth(mk,1))-start;
+ const daily=new Array(days).fill(0);let total=0,max=0;
+ for(const t of ledger.transactions){
+  if(!bank(t)||t.type!=="expense"||Date.parse(t.time)>now.getTime())continue;
+  const d=day(t.time)-start;if(d<0||d>=days)continue;
+  daily[d]=add(daily[d],t.amountCents);total=add(total,t.amountCents);if(daily[d]>max)max=daily[d];
+ }
+ return{mk,days,daily,total,max,todayIndex:today-start};
+}
+function barsImage(mb,width,height){
+ const dc=new DrawContext();dc.size=new Size(width,height);dc.opaque=false;dc.respectScreenScale=true;
+ const gap=width/mb.days,bw=Math.max(3,gap*0.52),base=height-6,top=4;
+ // dashed baseline
+ dc.setStrokeColor(new Color("#9A9AA0",0.55));dc.setLineWidth(1);
+ for(let x=0;x<width;x+=7){const path=new Path();path.move(new Point(x,base+3));path.addLine(new Point(Math.min(x+3.5,width),base+3));dc.addPath(path);dc.strokePath();}
+ mb.daily.forEach((v,i)=>{
+  const x=i*gap+(gap-bw)/2;
+  const h=v>0&&mb.max>0?Math.max(6,(base-top)*v/mb.max):base-top;
+  const y=base-h;
+  dc.setFillColor(v>0?new Color(i===mb.todayIndex?"#E05244":"#F0766B"):new Color("#C9C9CE",0.38));
+  const path=new Path();path.addRoundedRect(new Rect(x,y,bw,h),bw/2,bw/2);dc.addPath(path);dc.fillPath();
+ });
+ return dc.getImage();
+}
 // Dynamic colors are resolved by the system, rather than sampling the widget process appearance.
 function widgetPalette(){
  const c=(a,b)=>Color.dynamic(new Color(a),new Color(b));
- return{paper:c("#F4F4F5","#1C1C1E"),ink:c("#151515","#F5F5F7"),muted:c("#737373","#A1A1AA")};
+ return{paper:c("#F4F4F5","#1C1C1E"),ink:c("#151515","#F5F5F7"),muted:c("#737373","#A1A1AA"),chip:c("#F0F0F2","#2C2C2E")};
 }
 async function renderWidget(ctx,family){
  const l=storage(ctx).load(),s=calculate(l.ledger,{mode:"week"}),w=new ListWidget(),{paper,ink,muted}=widgetPalette();
@@ -219,24 +246,32 @@ async function renderWidget(ctx,family){
  const report=s.rangeBalanceTime?stamp(s.rangeBalanceTime):null;
  const caption=l.warning?"账本需检查":report?Number(report.slice(5,7))+"月"+Number(report.slice(8,10))+"日 "+report.slice(11):"等待银行账单";
  const wide=["medium","large","extraLarge"].includes(family);
- const header=w.addStack();header.layoutHorizontally();text(header,"Flux",14,muted,true);
- if(wide&&s.account){header.addSpacer(8);text(header,"尾号 "+s.account,11,muted);}
- w.addSpacer(10);
  if(wide){
-  const row=w.addStack();row.layoutHorizontally();
-  function metric(label,v,key,col){const stack=row.addStack();stack.layoutVertically();text(stack,label,11,muted);stack.addSpacer(3);text(stack,fmt(v),29,ink,true);try{
-    // DrawContext resolves colors at drawing time. Use chart colors readable in either theme.
-    const image=nativeChart(s.points,key,new Color(col),new Color("#92929A"),112,27);
-    if(image){stack.addSpacer(4);const im=stack.addImage(image);im.imageSize=new Size(112,27);}
-   }catch(e){warning="曲线兼容模式";}}
-  metric("账户余额",s.rangeBalance,"balance","#628BCB");row.addSpacer(16);metric("今日支出",s.todaySpent,"spent","#43A891");
- }else{
-  text(w,"账户余额",12,muted);w.addSpacer(3);
-  text(w,fmt(s.rangeBalance),36,ink,true);w.addSpacer(3);
-  if(s.account)text(w,"储蓄卡 · "+s.account,11,muted);
-  w.addSpacer(9);
-  const row=w.addStack();row.layoutHorizontally();text(row,"今日支出",11,muted);row.addSpacer();text(row,fmt(s.todaySpent),14,ink,true);
+  // iCost-style: 账本 chip + year/month, 本月支出 big, daily bars for the whole month.
+  const mb=monthBars(l.ledger),big=family!=="medium";
+  w.setPadding(big?20:16,big?22:18,big?18:14,big?22:18);
+  const header=w.addStack();header.layoutHorizontally();header.centerAlignContent();
+  const chip=header.addStack();chip.backgroundColor=widgetPalette().chip;chip.cornerRadius=7;chip.setPadding(3,8,3,8);
+  text(chip,"账本",12,muted);
+  header.addSpacer();
+  text(header,mb.mk.replace("-","/"),big?19:16,ink,true);
+  w.addSpacer(big?14:10);
+  text(w,"本月支出 "+fmt(mb.total),big?32:25,ink,true);
+  w.addSpacer(big?16:11);
+  try{
+   const bw=big?320:296,bh=big?120:62;
+   const im=w.addImage(barsImage(mb,bw,bh));im.imageSize=new Size(bw,bh);
+  }catch(e){warning="柱状图兼容模式";text(w,"今日支出 "+fmt(s.todaySpent),14,ink,true);}
+  if(l.warning){w.addSpacer(4);text(w,caption,10,muted);}
+  return{widget:w,warning};
  }
+ const header=w.addStack();header.layoutHorizontally();text(header,"Flux",14,muted,true);
+ w.addSpacer(10);
+ text(w,"账户余额",12,muted);w.addSpacer(3);
+ text(w,fmt(s.rangeBalance),36,ink,true);w.addSpacer(3);
+ if(s.account)text(w,"储蓄卡 · "+s.account,11,muted);
+ w.addSpacer(9);
+ const row=w.addStack();row.layoutHorizontally();text(row,"今日支出",11,muted);row.addSpacer();text(row,fmt(s.todaySpent),14,ink,true);
  w.addSpacer(5);text(w,caption,10,muted);
  return{widget:w,warning};
 }
