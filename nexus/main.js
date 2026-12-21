@@ -323,6 +323,19 @@ async function fetchText(url) {
     throw new Error("下载失败");
   return s;
 }
+// Fresh channel for manifest/registry: GitHub API has no CDN cache, so a release is
+// visible immediately. raw.githubusercontent.com caches ~5min ignoring query strings.
+// Falls back to raw if the API is rate-limited or unreachable.
+async function fetchFresh(path) {
+  try {
+    const r = new Request("https://api.github.com/repos/ingnatiusIN/INAL/contents/" + path + "?ref=main");
+    r.timeoutInterval = 15;
+    r.headers = {Accept: "application/vnd.github.raw"};
+    const s = await r.loadString();
+    if (r.response && r.response.statusCode === 200 && s) return s;
+  } catch (_) {}
+  return fetchText(BASE + "main/" + path + "?t=" + Date.now());
+}
 async function notify(title, message) {
   const a = new Alert();
   a.title = title;
@@ -331,7 +344,7 @@ async function notify(title, message) {
   await a.presentAlert();
 }
 async function refresh() {
-  const r = JSON.parse(await fetchText(BASE + "main/registry.json?t=" + Date.now()));
+  const r = JSON.parse(await fetchFresh("registry.json"));
   if (r.schema !== 1 || !Array.isArray(r.apps)) throw new Error("目录格式不支持");
   r.apps.forEach(validate);
   if (new Set(r.apps.map(a => a.id)).size !== r.apps.length) throw new Error("重复应用 ID");
@@ -483,7 +496,7 @@ async function execute(action){
   if(action.op==="sysupdate"){
     const system=fm.joinPath(root,"system");
     const validNexus=a=>{if(!a||a.schema!==1||!/^\d+\.\d+\.\d+$/.test(a.version)||!/^[a-f0-9]{40}$/.test(a.commit)||a.entry!=="nexus/main.js")throw new Error("Nexus 版本清单无效");return a;};
-    const m=validNexus(JSON.parse(await fetchText(BASE+"main/nexus/manifest.json?t="+Date.now())));
+    const m=validNexus(JSON.parse(await fetchFresh("nexus/manifest.json")));
     if(m.version===ctx.version)return "已是最新版本 Nexus "+ctx.version;
     const source=await fetchText(BASE+m.commit+"/"+m.entry);
     const stage=fm.joinPath(system,"stage-"+m.commit+"-"+Date.now()+".js");

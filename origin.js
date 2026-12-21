@@ -49,6 +49,16 @@ async function get(url) {
   if(!r.response||r.response.statusCode!==200||!s.trim())throw new Error("下载失败");
   return s;
 }
+// Fresh channel: GitHub API has no CDN cache (raw caches ~5min ignoring query).
+async function getFresh(path) {
+  try {
+    const r=new Request("https://api.github.com/repos/ingnatiusIN/INAL/contents/"+path+"?ref=main");
+    r.timeoutInterval=15;r.headers={Accept:"application/vnd.github.raw"};
+    const s=await r.loadString();
+    if(r.response&&r.response.statusCode===200&&s.trim())return s;
+  } catch(_) {}
+  return get(BASE+"main/"+path+"?t="+Date.now());
+}
 async function say(title,message) {
   const a=new Alert();a.title=title;a.message=String(message);
   a.addAction("确定");await a.presentAlert();
@@ -61,7 +71,7 @@ async function confirm(title,message) {
 let state=null,fault="";
 try{state=loadState();}catch(e){fault=String(e);}
 async function install() {
-  const m=valid(JSON.parse(await get(BASE+"main/nexus/manifest.json?t="+Date.now())));
+  const m=valid(JSON.parse(await getFresh("nexus/manifest.json")));
   if(!await confirm("安装 Nexus","版本 "+m.version+"\n来源：ingnatiusIN/INAL\n仅运行可信仓库代码。"))return;
   const path=localPath(m);
   const source=await get(BASE+m.commit+"/"+m.entry);
