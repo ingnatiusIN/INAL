@@ -119,12 +119,27 @@ function aiConfig(ctx){
  try{if(typeof Keychain!=="undefined"&&Keychain.contains("inal.intelligence.provider.v1")){const sec=JSON.parse(Keychain.get("inal.intelligence.provider.v1"));if(sec.url===cfg.url)key=sec.key||"";}}catch(e){}
  return{url:String(cfg.url).replace(/\/+$/,""),model:cfg.model,key};
 }
-function normalizeAI(item,raw,now=new Date()){
+const AI_CATEGORIES=["餐饮","交通","购物","娱乐","学习","医疗","居住","收入","其他","未分类"];
+// Repair partial AI times: bank SMS often has only "12月22日" (no year, no HH:mm).
+// Fill missing year with current year and missing HH:mm with the received time.
+function repairAITime(value,receivedAt,now=new Date()){
+ const recv=receivedAt&&Number.isFinite(Date.parse(receivedAt))?new Date(receivedAt):now;
+ const recvStamp=stamp(recv); // Beijing "YYYY-MM-DD HH:mm"
+ const s=String(value||"").trim();
+ if(!s)return recvStamp;
+ if(/^\d{1,2}:\d{2}(:\d{2})?$/.test(s))return recvStamp.slice(0,11)+s;
+ let m=/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/.exec(s);
+ if(m)return m[1]+"-"+m[2].padStart(2,"0")+"-"+m[3].padStart(2,"0")+" "+recvStamp.slice(11);
+ m=/^(\d{1,2})[月/.-](\d{1,2})日?$/.exec(s);
+ if(m)return m[1]+"月"+m[2]+"日 "+recvStamp.slice(11);
+ return s;
+}
+function normalizeAI(item,raw,now=new Date(),receivedAt){
  if(!item||item.isBill!==true)throw Error("非账单");
  const account=/^\d{4}$/.test(String(item.account||""))?String(item.account):"0000";
  const typeRaw=String(item.type||"");
- const row=normalizeBank({time:item.time||stamp(now),account,type:typeRaw,amount:item.amount,balance:item.balance==null?"":item.balance,detail:String(item.detail||"").slice(0,80),raw},now);
- row.source="ai-raw";row.category=String(item.category||"未分类").slice(0,20)||"未分类";
+ const row=normalizeBank({time:repairAITime(item.time,receivedAt,now),account,type:typeRaw,amount:item.amount,balance:item.balance==null?"":item.balance,detail:String(item.detail||"").slice(0,80),raw},now);
+ row.source="ai-raw";row.category=AI_CATEGORIES.includes(String(item.category||""))?String(item.category):"未分类";
  return row;
 }
 async function aiParseQueue(ctx,now=new Date()){
@@ -133,7 +148,7 @@ async function aiParseQueue(ctx,now=new Date()){
  if(!batchItems.length)return{status:"empty",parsed:0};
  const cfg=aiConfig(ctx);
  if(!cfg)throw Error("未配置 AI：请先在 Intelligence 设置服务地址、模型和密钥");
- const prompt="你是账单抽取器。逐条判断是否为账单并抽取字段，只输出 JSON 数组，不要解释。每项格式：{\"index\":0,\"isBill\":true,\"time\":\"2026-12-20 10:46\",\"account\":\"1234\",\"type\":\"支出\",\"amount\":\"18.20\",\"balance\":\"1234.56\",\"detail\":\"商户或摘要\",\"category\":\"餐饮\"}。type 只能是 支出/收入/退款。amount/balance 为纯数字字符串，balance 不明填 null，account 不明填空字符串。非账单 isBill=false，其余字段可省略。\n原文列表：\n"+batchItems.map((it,i)=>i+". "+it.raw).join("\n");
+ const prompt="你是账单抽取器。逐条判断是否为账单并抽取字段，只输出 JSON 数组，不要解释。每项格式：{\"index\":0,\"isBill\":true,\"time\":\"2026-12-20 10:46\",\"account\":\"1234\",\"type\":\"支出\",\"amount\":\"18.20\",\"balance\":\"1234.56\",\"detail\":\"商户或摘要\",\"category\":\"餐饮\"}。time 必须为 YYYY-MM-DD HH:mm：原文无年份用接收时间的年份，原文无时分用接收时间的时分。type 只能是 支出/收入/退款。category 只能是 餐饮/交通/购物/娱乐/学习/医疗/居住/收入/其他/未分类。amount/balance 为纯数字字符串（不带¥和千分位），balance 不明填 null，account 不明填空字符串。非账单 isBill=false，其余字段可省略。\n原文列表（每条附接收时间）：\n"+batchItems.map((it,i)=>i+". [接收时间 "+stamp(it.receivedAt||now)+"] "+it.raw).join("\n");
  const req=new Request(cfg.url+"/chat/completions");
  req.method="POST";req.timeoutInterval=60;
  req.headers={"Content-Type":"application/json",...(cfg.key?{Authorization:"Bearer "+cfg.key}:{})};
@@ -148,7 +163,7 @@ async function aiParseQueue(ctx,now=new Date()){
  for(const item of arr){
   const target=batchItems[item&&item.index];if(!target)continue;
   if(item.isBill!==true){target.status="done";target.error="非账单，已丢弃";target.preview=null;nonBill++;continue;}
-  try{target.preview=normalizeAI(item,target.raw,now);target.status="preview";target.error="";parsed++;}
+  try{target.preview=normalizeAI(item,target.raw,now,target.receivedAt);target.status="preview";target.error="";parsed++;}
   catch(e){target.status="failed";target.error="AI 结果校验失败："+e.message;failed++;}
  }
  for(const it of batchItems)if(it.status==="pending"){it.status="failed";it.error="AI 未返回该条结果";failed++;}

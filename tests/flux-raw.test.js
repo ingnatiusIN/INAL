@@ -58,5 +58,18 @@ assert.equal((await run.action(ctx,"pending")).pending,0);
 // old dict channel still works
 r=await run.action(ctx,"import",{time:"2026年12月20日12:00",account:"0001",type:"支出",amount:"1.00",balance:"",detail:"旧通道",raw:"old-channel"});
 assert.equal(r.status,"imported");
+// partial AI time repair: CMB SMS with only month/day, no year or HH:mm
+await run.action(ctx,"import-raw","【招商银行】您账户0001于12月22日收到本行转入人民币100.00，余额1,100.00，付方测试");
+await run.action(ctx,"import-raw","【招商银行】您账户0001于12月22日消费人民币20.00，余额1,080.00");
+aiResponse=JSON.stringify([
+{index:0,isBill:true,time:"12月22日",account:"0001",type:"收入",amount:"100.00",balance:"1100.00",detail:"转入",category:"乱写分类"},
+{index:1,isBill:true,time:"2026-12-22",account:"0001",type:"支出",amount:"20.00",balance:"1080.00",detail:"消费",category:"餐饮"}]);
+r=await run._test.aiParseQueue(ctx,new Date("2026-12-22T01:59:00+08:00"));
+assert.equal(r.parsed,2);assert.equal(r.failed,0);
+assert.ok(lastBody.messages[0].content.includes("接收时间"));
+let previews=run._test.loadQueue(ctx).items.filter(i=>i.status==="preview");
+assert.equal(previews.length,2);
+assert.equal(previews[0].preview.category,"未分类");
+r=run._test.confirmPreview(ctx,null);assert.equal(r.imported,2);
 console.log("Flux raw AI queue checks passed; device test required.");
 })().catch(e=>{console.error(e);process.exitCode=1;});
