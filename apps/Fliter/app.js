@@ -10,6 +10,15 @@ function listenerSession(ctx){
         case 'detail':return db.detail(data.id);
         case 'copyScript':Pasteboard.copyString(LISTENER_SHORTCUT);return '接收脚本已复制。';
         case 'copyParams':Pasteboard.copyString(JSON.stringify({raw:'信息原文',name:'应用名称',timestamp:'2026-12-21T12:00:00+08:00'},null,2));return '参数示例已复制（请替换为自动化变量）。';
+        case 'export':{
+          const data=db.exportAll();if(!data.count)throw Error('暂无正式记录可导出');
+          const fm=FileManager.local(),dir=fm.joinPath(ctx.dataDir,'exports');if(!fm.fileExists(dir))fm.createDirectory(dir,true);
+          const stamp=data.exportedAt.replace(/[-:]/g,'').replace('T','-').slice(0,13);
+          const path=fm.joinPath(dir,'listener-export-'+stamp+'.json');
+          fm.writeString(path,JSON.stringify(data,null,2));
+          await ShareSheet.present([path]);
+          return '已导出 '+data.count+' 条记录。';
+        }
         case 'test':{
           const r=listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',name:'Listener 测试',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';
         }

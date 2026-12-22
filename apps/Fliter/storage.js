@@ -45,5 +45,6 @@ function listenerStorage(ctx, fm=FileManager.local()) {
   function detail(id){scan();const m=byId.get(id);if(!m)throw Error('记录不可用');const r=read(m.path);if(!valid(r)||r.id!==id)throw Error('原始记录损坏');return r;}
   function archive({query='',date='',source='',name='',offset=0}={}){scan();if(typeof query!=='string'||typeof date!=='string'||typeof source!=='string'||typeof name!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('筛选参数无效');const q=query.toLocaleLowerCase();let matches=[];for(const m of rows){if(date&&day(m.receivedAt)!==date||source&&m.source!==source||name&&m.name!==name)continue;if(q){try{const r=read(m.path);if(!valid(r)||r.id!==m.id)continue;if(![r.payload.raw,r.timestamp,r.receivedAt,r.source,r.payload.name||'',r.id].some(s=>s.toLowerCase().includes(q)))continue;}catch(_){continue;}}matches.push(m);}
     return {total:matches.length,offset,items:matches.slice(offset,offset+50).map(({id,source,name,receivedAt})=>({id,source,name,receivedAt,date:day(receivedAt)}))};}
-  return {append,stats,archive,detail,token};
+  function exportAll(){scan();const records=[...rows].sort((a,b)=>Date.parse(a.receivedAt)-Date.parse(b.receivedAt)||a.id.localeCompare(b.id)).map(m=>{const r=read(m.path);if(!valid(r)||r.id!==m.id)throw Error('原始记录损坏，导出中止');return r;});return {app:'Listener',schema:1,exportedAt:new Date().toISOString(),count:records.length,records};}
+  return {append,stats,archive,detail,token,exportAll};
 }

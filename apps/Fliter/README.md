@@ -22,7 +22,7 @@ Apple 的 [通知事件触发器](https://support.apple.com/zh-hans/guide/shortc
 - `index/sources.json`：可重建的衍生索引；每个会话扫描原始文件并缓存元数据，检测文件变化后重建，损坏/遗失不遮蔽原记录。
 - `tests/YYYY-MM-DD/<id>.json`：隔离的显式接收测试。永久保留，正式记录统计排除测试。
 
-Nexus 程序安装路径与数据分离，更新不覆盖 `data/Fliter`。接收、索引和展示均不联网，无修改、删除、导出或云端同步入口。应用未提供操作系统级沙盒权限隔离；Scriptable 宿主本身对其本地文件有访问权。
+Nexus 程序安装路径与数据分离，更新不覆盖 `data/Fliter`。接收、索引和展示均不联网，无修改、删除或云端同步入口；Sources 页可将全部正式记录导出为单个 JSON 文件并经系统分享（导出文件写在 data/Fliter/exports/，不含测试记录）。应用未提供操作系统级沙盒权限隔离；Scriptable 宿主本身对其本地文件有访问权。
 
 ## 源码与构建
 `receiver.js`、`storage.js`、`ui.js`、`ui.css`、`app.js`、`shortcut.js` → `node scripts/build-listener.js` → `main.js`。
