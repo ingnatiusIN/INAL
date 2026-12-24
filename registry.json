@@ -64,16 +64,16 @@
     {
       "id": "Fliter",
       "name": "Listener(Ⅰ)",
-      "description": "数据收集器 · 本地收集、摘要分析与提醒联动",
-      "version": "1.0.5",
-      "commit": "1927d4a6e83e3541882ee3b3cd6e0c407e78cad4",
+      "description": "数据收集器 · 本地收集、快捷指令摘要与提醒联动",
+      "version": "1.0.6",
+      "commit": "f0dc4d263af438f63f63caf0aee2f6b1af9911b5",
       "entry": "apps/Fliter/main.js",
       "icon": "radar",
       "publishedAt": "2026-12-25",
-      "changelog": "新增本地通知摘要：AI 分析新通知生成要处理/学校/钱/聊天活跃度/噪音结构化摘要（复用 Intelligence 配置），重要事项自动进苹果提醒事项「提醒」列表并去重；接收器支持{\"action\":\"digest\"}供快捷指令定时触发；新增大号桌面小组件显示待办。摘要水位与导出水位独立，失败不推进。",
-      "packageSizeBytes": 53810,
+      "changelog": "摘要改快捷指令驱动：接收器新增 export-digest（导出增量通知不推进水位）与 import-digest（校验打码后存摘要、幂等推进水位），快捷指令请求 AI API 并原生建提醒事项，结果导回供页面与大号小组件显示；页面按钮改为刷新摘要，不再页内调 AI 卡死。旧 action digest 保留备用。README 附快捷指令搭建教程与提示词。",
+      "packageSizeBytes": 57238,
       "storageDescription": "本地 data/Fliter；原始记录永久保存，更新与卸载保留数据。",
-      "networkDescription": "安装更新需要联网；接收、统计、搜索和显示离线。摘要分析会把新通知原文发送到用户在 Intelligence 配置的 AI 服务。",
+      "networkDescription": "安装更新需要联网；接收、统计、搜索和显示离线。摘要由快捷指令把新通知原文发送到用户配置的 AI 服务，Listener 本身不联网分析。",
       "hubMode": "inline"
     }
   ]
