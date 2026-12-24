@@ -64,16 +64,16 @@
     {
       "id": "Fliter",
       "name": "Listener(Ⅰ)",
-      "description": "数据收集器 · 仅本地收集与保存",
-      "version": "1.0.4",
-      "commit": "ff09691c564b3ac5bf3f7b457bba36cc97128392",
+      "description": "数据收集器 · 本地收集、摘要分析与提醒联动",
+      "version": "1.0.5",
+      "commit": "1927d4a6e83e3541882ee3b3cd6e0c407e78cad4",
       "entry": "apps/Fliter/main.js",
       "icon": "radar",
       "publishedAt": "2026-12-25",
-      "changelog": "新增增量导出：Sources页「导出增量」只导上次之后的新记录，水位存exports/state.json、失败不推进；接收器支持{\"action\":\"export-incremental\"}供快捷指令定时邮件发送。全量导出保留。",
-      "packageSizeBytes": 40643,
+      "changelog": "新增本地通知摘要：AI 分析新通知生成要处理/学校/钱/聊天活跃度/噪音结构化摘要（复用 Intelligence 配置），重要事项自动进苹果提醒事项「提醒」列表并去重；接收器支持{\"action\":\"digest\"}供快捷指令定时触发；新增大号桌面小组件显示待办。摘要水位与导出水位独立，失败不推进。",
+      "packageSizeBytes": 53810,
       "storageDescription": "本地 data/Fliter；原始记录永久保存，更新与卸载保留数据。",
-      "networkDescription": "安装更新需要联网；接收、统计、搜索和显示完全离线。",
+      "networkDescription": "安装更新需要联网；接收、统计、搜索和显示离线。摘要分析会把新通知原文发送到用户在 Intelligence 配置的 AI 服务。",
       "hubMode": "inline"
     }
   ]
