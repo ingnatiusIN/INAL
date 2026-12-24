@@ -19,6 +19,12 @@ function listenerSession(ctx){
           await ShareSheet.present([path]);
           return '已导出 '+data.count+' 条记录。';
         }
+        case 'exportIncremental':{
+          const result=db.exportIncremental();
+          if(!result.count)return '暂无新记录，无需增量导出。';
+          await ShareSheet.present([result.path]);
+          return '已增量导出 '+result.count+' 条新记录。';
+        }
         case 'test':{
           const r=listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',name:'Listener 测试',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';
         }

@@ -45,6 +45,31 @@ function listenerStorage(ctx, fm=FileManager.local()) {
   function detail(id){scan();const m=byId.get(id);if(!m)throw Error('记录不可用');const r=read(m.path);if(!valid(r)||r.id!==id)throw Error('原始记录损坏');return r;}
   function archive({query='',date='',source='',name='',offset=0}={}){scan();if(typeof query!=='string'||typeof date!=='string'||typeof source!=='string'||typeof name!=='string'||!Number.isSafeInteger(offset)||offset<0)throw Error('筛选参数无效');const q=query.toLocaleLowerCase();let matches=[];for(const m of rows){if(date&&day(m.receivedAt)!==date||source&&m.source!==source||name&&m.name!==name)continue;if(q){try{const r=read(m.path);if(!valid(r)||r.id!==m.id)continue;if(![r.payload.raw,r.timestamp,r.receivedAt,r.source,r.payload.name||'',r.id].some(s=>s.toLowerCase().includes(q)))continue;}catch(_){continue;}}matches.push(m);}
     return {total:matches.length,offset,items:matches.slice(offset,offset+50).map(({id,source,name,receivedAt})=>({id,source,name,receivedAt,date:day(receivedAt)}))};}
-  function exportAll(){scan();const records=[...rows].sort((a,b)=>Date.parse(a.receivedAt)-Date.parse(b.receivedAt)||a.id.localeCompare(b.id)).map(m=>{const r=read(m.path);if(!valid(r)||r.id!==m.id)throw Error('原始记录损坏，导出中止');return r;});return {app:'Listener',schema:1,exportedAt:new Date().toISOString(),count:records.length,records};}
-  return {append,stats,archive,detail,token,exportAll};
+  function sortedRecords(){scan();return [...rows].sort((a,b)=>Date.parse(a.receivedAt)-Date.parse(b.receivedAt)||a.id.localeCompare(b.id)).map(m=>{const r=read(m.path);if(!valid(r)||r.id!==m.id)throw Error('原始记录损坏，导出中止');return r;});}
+  function exportAll(){const records=sortedRecords();return {app:'Listener',schema:1,exportedAt:new Date().toISOString(),count:records.length,records};}
+  // Incremental export watermark: exports/state.json {schema,lastExportedAt,lastIds}.
+  // Only records after the watermark are exported; it advances only after the export
+  // file is written and verified, so a failed export is retried in full next time.
+  function exportIncremental(){
+    const dir=join(root,'exports'),statePath=join(dir,'state.json');
+    let state={schema:1,lastExportedAt:null,lastIds:[]};
+    if(fm.fileExists(statePath)){try{state=read(statePath);}catch(_){throw Error('增量导出状态损坏，已中止以免重复或漏导');}
+      if(!state||state.schema!==1||!(state.lastExportedAt===null||Number.isFinite(Date.parse(state.lastExportedAt)))||!Array.isArray(state.lastIds))throw Error('增量导出状态损坏，已中止以免重复或漏导');}
+    const since=state.lastExportedAt,seen=new Set(state.lastIds);
+    const records=sortedRecords().filter(r=>!since||Date.parse(r.receivedAt)>Date.parse(since)||(r.receivedAt===since&&!seen.has(r.id)));
+    const exportedAt=new Date().toISOString(),until=records.length?records[records.length-1].receivedAt:since;
+    if(!records.length)return {ok:true,count:0,path:null,since,until,exportedAt};
+    mkdir(dir);
+    const data={app:'Listener',schema:1,exportedAt,since,until,count:records.length,records};
+    const stamp=exportedAt.replace(/[-:]/g,'').replace('T','-').slice(0,13);
+    const path=join(dir,'listener-export-incremental-'+stamp+'-'+token()+'.json');
+    writeNew(path,data);
+    const lastIds=records.filter(r=>r.receivedAt===until).map(r=>r.id);
+    const next={schema:1,lastExportedAt:until,lastIds};
+    const temp=join(dir,'state-'+token()+'.tmp');
+    try{const json=JSON.stringify(next);fm.writeString(temp,json);if(fm.readString(temp)!==json)throw Error('状态写入校验失败');if(fm.fileExists(statePath))fm.remove(statePath);fm.move(temp,statePath);}
+    finally{if(fm.fileExists(temp))try{fm.remove(temp);}catch(_){}}
+    return {ok:true,count:records.length,path,since,until,exportedAt};
+  }
+  return {append,stats,archive,detail,token,exportAll,exportIncremental};
 }
