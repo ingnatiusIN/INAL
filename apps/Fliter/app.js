@@ -25,8 +25,14 @@ function listenerSession(ctx){
           await ShareSheet.present([result.path]);
           return '已增量导出 '+result.count+' 条新记录。';
         }
+        case 'digest':{
+          const r=await listenerDigest(ctx,{storage:db});
+          if(!r.count)return '暂无新通知，摘要未更新。';
+          return '已生成摘要：'+r.count+' 条通知，'+r.todo+' 项待办（新建提醒 '+r.created+'，去重跳过 '+r.skipped+'）。';
+        }
+        case 'latestDigest':return db.latestDigest();
         case 'test':{
-          const r=listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',name:'Listener 测试',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';
+          const r=await listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',name:'Listener 测试',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';
         }
         default:throw Error('未知操作');
       }
@@ -47,4 +53,5 @@ async function listenerRun(ctx){
 listenerRun.inline=async(ctx,action)=>{if(action!=='show')throw Error('无效界面操作');ctx.listenerSession=listenerSession(ctx);return ctx.listenerSession.html();};
 listenerRun.listenerBridge=async(ctx,msg)=>{if(!ctx.listenerSession)throw Error('Listener 未打开');return ctx.listenerSession.bridge(msg);};
 listenerRun.action=async(ctx,action,payload)=>action==='receive'?listenerReceive(ctx,payload):{ok:false,error:'未知接收操作'};
+listenerRun.widget=async(ctx,family)=>{try{return listenerRenderWidget(ctx,family);}catch(_){const w=new ListWidget();w.addText('通知摘要暂不可用');return w;}};
 module.exports=listenerRun;

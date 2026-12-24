@@ -1,8 +1,9 @@
-// External payloads: {raw, timestamp, name} to receive, or {action:'export-incremental'} to export new records. No network or content interpretation.
-function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx)}={}){
+// External payloads: {raw, timestamp, name} to receive, {action:'export-incremental'} to export, {action:'digest'} to summarise new records (AI + Reminders).
+async function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx),digestDeps=null}={}){
   try{
     if(typeof input==='string'){try{input=JSON.parse(input);}catch(_){throw Error('参数必须是字典或 JSON 文本');}}
     if(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).join(',')==='action'&&input.action==='export-incremental')return storage.exportIncremental();
+    if(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).join(',')==='action'&&input.action==='digest'){const r=await listenerDigest(ctx,{storage,...(digestDeps||{})});return {ok:true,count:r.count,todo:r.todo,created:r.created,skipped:r.skipped,remaining:r.remaining};}
     if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).sort().join(',')!=='name,raw,timestamp')throw Error('只接受 name、raw 和 timestamp 三个参数');
     if(typeof input.raw!=='string'||!input.raw.trim())throw Error('raw 必须为非空原文文本');
     if(typeof input.name!=='string'||!input.name.trim())throw Error('name 必须为非空应用名称文本');

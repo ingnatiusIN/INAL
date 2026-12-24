@@ -22,18 +22,28 @@ Apple 的 [通知事件触发器](https://support.apple.com/zh-hans/guide/shortc
 - `index/sources.json`：可重建的衍生索引；每个会话扫描原始文件并缓存元数据，检测文件变化后重建，损坏/遗失不遮蔽原记录。
 - `tests/YYYY-MM-DD/<id>.json`：隔离的显式接收测试。永久保留，正式记录统计排除测试。
 
-Nexus 程序安装路径与数据分离，更新不覆盖 `data/Fliter`。接收、索引和展示均不联网，无修改、删除或云端同步入口；Sources 页可将全部正式记录导出为单个 JSON 文件并经系统分享，也可「导出增量」只导出上次增量导出之后的新正式记录（均写在 data/Fliter/exports/，不含测试记录）。增量水位存于 exports/state.json（lastExportedAt + 最后一批记录 id），导出文件写成功后才推进水位，失败不推进、下次重试不漏；无新记录时明确返回 count 0、不生成文件。全量导出不推进增量水位。增量文件结构与全量一致（app/schema/exportedAt/count/records），另含 since/until 区间字段。
+Nexus 程序安装路径与数据分离，更新不覆盖 `data/Fliter`。接收、索引和展示均不联网（摘要分析除外，见下），无修改、删除或云端同步入口；Sources 页可将全部正式记录导出为单个 JSON 文件并经系统分享，也可「导出增量」只导出上次增量导出之后的新正式记录（均写在 data/Fliter/exports/，不含测试记录）。增量水位存于 exports/state.json（lastExportedAt + 最后一批记录 id），导出文件写成功后才推进水位，失败不推进、下次重试不漏；无新记录时明确返回 count 0、不生成文件。全量导出不推进增量水位。增量文件结构与全量一致（app/schema/exportedAt/count/records），另含 since/until 区间字段。
 
-快捷指令定时邮件用法：自动化（每天 9:00/13:00/19:00/23:00）中用 Scriptable「运行脚本」选择接收器脚本，Parameter 传 `{"action":"export-incremental"}`；返回 `{ok,count,path,since,until,exportedAt}`。count 大于 0 时把 path 指向的文件作为邮件附件发送（主题如 `Fliter通知 2026-12-25 09:00`），count 为 0 时跳过发送。接收通知的参数格式不变。应用未提供操作系统级沙盒权限隔离；Scriptable 宿主本身对其本地文件有访问权。
+快捷指令定时邮件用法：自动化（每天 9:00/13:00/19:00/23:00）中用 Scriptable「运行脚本」选择接收器脚本，Parameter 传 `{"action":"export-incremental"}`；返回 `{ok,count,path,since,until,exportedAt}`。count 大于 0 时把 path 指向的文件作为邮件附件发送（主题如 `Fliter通知 2026-12-25 09:00`），count 为 0 时跳过发送。接收通知的参数格式不变。
+
+## 通知摘要（1.0.5）
+本地分析新通知并生成结构化摘要：要处理 / 学校与活动 / 钱 / 聊天活跃度（只报发送者与条数，不写聊天内容）/ 噪音计数；验证码只计数、绝不写原文。AI 复用 Intelligence 的服务地址、模型与 Keychain 密钥（与 Flux 一致），未配置时明确报错。摘要水位存 `data/Fliter/digest/state.json`，与增量导出水位互不干扰；单次最多分析 300 条，超出部分下次继续。摘要存 `data/Fliter/digest/`（latest.json + 历史文件），分析成功才推进水位，失败不推进可重试；无新通知时不调用 AI。通知原文会发送到用户配置的 AI 服务。
+
+触发方式：Sources 页「生成摘要」手动触发并在页内查看；或快捷指令自动化（每天 9:00/13:00/19:00/23:00）用 Scriptable「运行脚本」选择接收器脚本，Parameter 传 `{"action":"digest"}`，返回 `{ok,count,todo,created,skipped,remaining}`。
+
+提醒事项联动：摘要中「要处理」事项自动写入苹果提醒事项「提醒」列表（作业与日程不分类），标题按「几月几日周几 什么事情 在哪里」命名、当日随机事情不加日期前缀；与现有未完成提醒同标题去重，不重复建。首次运行会请求提醒事项权限。
+
+大号小组件：显示最新摘要的待办事项、待办条数与更新时间，深浅主题跟随系统，无摘要时显示空状态。添加方法二选一：把本目录 `Listener小组件.js` 复制到 Scriptable 命名为「Listener小组件」，桌面长按添加 Scriptable 大号小组件并选择它；或用 Origin 脚本添加小组件、Parameter 传 `widget/Fliter`。刷新由 iOS 决定（约 15 分钟级）。应用未提供操作系统级沙盒权限隔离；Scriptable 宿主本身对其本地文件有访问权。
 
 ## 源码与构建
-`receiver.js`、`storage.js`、`ui.js`、`ui.css`、`app.js`、`shortcut.js` → `node scripts/build-listener.js` → `main.js`。
+`receiver.js`、`storage.js`、`digest.js`、`ui.js`、`ui.css`、`app.js`、`shortcut.js`、`Listener小组件.js` → `node scripts/build-listener.js` → `main.js`。
 
 Nexus 仅增加精确 `Fliter` ID 特例、Listener 全屏内嵌入口与本地查询桥（仅已打开 Listener 才处理）。沿用现有 Ionic 派生左边缘返回和进入转场；内部普通区域横向滑动。桥使用已有 `shouldAllowRequest` 拦截保留域名、页面加载后一次性 JS 回复（无启动前调用及长驻 callback），仅在 Listener 生效；设备兼容性待验收。应用包含无新增运行时依赖的 SVG 环形统计图、应用名称搜索与筛选、原文只读展示；3 秒前台刷新，50 条分页，今日/累计以本机接收日期统计。页面不可见暂停，无持续绘图循环。按用户确认采用固定浅色 Overview 方案；旧记录保留原文，不迁移，不纳入按应用统计。设计过程参考 Anthropic `frontend-design` 指南（仅阅读，未引入运行代码/依赖）。
 
 ## 测试记录（开发机）
 - `node tests/listener.test.js`：PASS，108 次独立写入、原文保留、异常参数、分页与搜索、索引重建、损坏文件、测试隔离、写入失败、独立接收脚本模拟。
 - `node tests/listener-incremental.test.js`：PASS，水位推进、写入失败不推进、空增量、重复调用不重复导出、增量与全量格式一致、测试记录隔离、UI 桥增量分享。
+- `node tests/listener-digest.test.js`：PASS，摘要水位推进/失败不推进、空增量不调 AI、结构解析、验证码打码、提醒事项同标题去重（mock）、小组件数据与空状态（mock）。
 - `node tests/hub-smoke.js`, `node tests/routes-smoke.js`, `node tests/flux-smoke.js`, `node tests/flux-integration.js`, `node tests/whisper-smoke.js`, `node tests/intelligence.test.js`：PASS。
 - `node tests/intelligence-integration.test.js`：3 PASS / 1 FAIL，现有 main 的 registry 固定 0.1.1 安装包大小 61083 B，main 工作树 Intelligence 0.1.2 产物 64719 B；该测试将两版本直接比较。与 Listener 变更无关；不修改其他应用。
 - `node tests/listener-browser.js`：已编写真实构建产物的 420×912 / 375×812 浏览器测试（使用模拟本地桥），当前执行器缺少 Chromium 二进制，官方 CDN 下载 403，远程浏览器不能连接本地服务；尚未通过截图、排版量测、手势与视觉确认。可指定 `CHROME_PATH`、`LISTENER_SCREENSHOTS` 重跑。

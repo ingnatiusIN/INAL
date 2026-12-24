@@ -71,5 +71,38 @@ function listenerStorage(ctx, fm=FileManager.local()) {
     finally{if(fm.fileExists(temp))try{fm.remove(temp);}catch(_){}}
     return {ok:true,count:records.length,path,since,until,exportedAt};
   }
-  return {append,stats,archive,detail,token,exportAll,exportIncremental};
+  // Digest watermark lives apart from the export watermark (digest/state.json)
+  // so exporting and summarising never consume each other's records.
+  function readWatermark(dir,name,label){
+    const statePath=join(dir,name);let state={schema:1,lastAt:null,lastIds:[]};
+    if(fm.fileExists(statePath)){try{state=read(statePath);}catch(_){throw Error(label+'状态损坏，已中止以免重复或漏处理');}
+      if(!state||state.schema!==1||!(state.lastAt===null||Number.isFinite(Date.parse(state.lastAt)))||!Array.isArray(state.lastIds))throw Error(label+'状态损坏，已中止以免重复或漏处理');}
+    return state;
+  }
+  function writeWatermark(dir,name,until,lastIds){
+    mkdir(dir);const statePath=join(dir,name),temp=join(dir,name.replace('.json','')+'-'+token()+'.tmp');
+    try{const json=JSON.stringify({schema:1,lastAt:until,lastIds});fm.writeString(temp,json);if(fm.readString(temp)!==json)throw Error('状态写入校验失败');if(fm.fileExists(statePath))fm.remove(statePath);fm.move(temp,statePath);}
+    finally{if(fm.fileExists(temp))try{fm.remove(temp);}catch(_){}}
+  }
+  function afterWatermark(state){const since=state.lastAt,seen=new Set(state.lastIds);
+    return sortedRecords().filter(r=>!since||Date.parse(r.receivedAt)>Date.parse(since)||(r.receivedAt===since&&!seen.has(r.id)));}
+  function pendingDigest(limit=300){
+    const state=readWatermark(join(root,'digest'),'state.json','摘要');
+    const all=afterWatermark(state),records=all.slice(0,limit);
+    return {since:state.lastAt,records,remaining:all.length-records.length};
+  }
+  function saveDigest(digest,records){
+    const dir=join(root,'digest');mkdir(dir);
+    const stamp=digest.generatedAt.replace(/[-:]/g,'').replace('T','-').slice(0,13);
+    const path=join(dir,'digest-'+stamp+'-'+token()+'.json');writeNew(path,digest);
+    const latest=join(dir,'latest.json'),temp=join(dir,'latest-'+token()+'.tmp');
+    try{const json=JSON.stringify(digest);fm.writeString(temp,json);if(fm.readString(temp)!==json)throw Error('摘要写入校验失败');if(fm.fileExists(latest))fm.remove(latest);fm.move(temp,latest);}
+    finally{if(fm.fileExists(temp))try{fm.remove(temp);}catch(_){}}
+    // Watermark advances only after the digest is durably stored.
+    const until=records.length?records[records.length-1].receivedAt:null;
+    if(until)writeWatermark(dir,'state.json',until,records.filter(r=>r.receivedAt===until).map(r=>r.id));
+    return path;
+  }
+  function latestDigest(){const p=join(join(root,'digest'),'latest.json');if(!fm.fileExists(p))return null;try{return read(p);}catch(_){return null;}}
+  return {append,stats,archive,detail,token,exportAll,exportIncremental,pendingDigest,saveDigest,latestDigest};
 }

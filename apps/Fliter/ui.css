@@ -42,3 +42,5 @@
 #listener .l-record small{flex-shrink:0}
 @media(max-height:840px){#listener .l-signal{gap:6px}#listener .l-chart{width:min(100%,218px,24vh)}#listener .l-app-card{min-height:50px;padding:5px 8px}#listener .l-app-bottom strong{font-size:21px}}
 @media(prefers-reduced-motion:reduce){#listener .l-chart svg #l-segments circle,#listener .l-app-card{transition:none}}
+
+#listener .l-digest-list{margin:4px 0 12px;padding-left:18px;line-height:1.6}
