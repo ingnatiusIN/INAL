@@ -70,6 +70,30 @@ async function listenerSyncReminders(todo,api){
   }
   return {created,skipped};
 }
+// Shortcut-driven path (1.0.6): Shortcuts exports pending records, calls the
+// AI API itself, creates Reminders natively, then imports the summary back.
+// Export never advances the watermark; import does, idempotently.
+function listenerExportDigest(ctx,{storage=listenerStorage(ctx)}={}){
+  const {since,records,remaining}=storage.pendingDigest();
+  return {ok:true,count:records.length,since,until:records.length?records[records.length-1].receivedAt:since,remaining,
+    records:records.map(r=>({name:r.payload.name||'未知应用',raw:String(r.payload.raw).replace(/\s+/g,' ').slice(0,300),timestamp:r.receivedAt}))};
+}
+function listenerValidateDigest(d){
+  if(!d||typeof d!=='object'||Array.isArray(d))throw Error('digest 必须是 JSON 对象');
+  for(const k of ['todo','school','money','chat'])if(d[k]!==undefined&&!Array.isArray(d[k]))throw Error('digest.'+k+' 必须是数组');
+  for(const k of ['noise','codes'])if(d[k]!==undefined&&!Number.isFinite(Number(d[k])))throw Error('digest.'+k+' 必须是数字');
+  if(d.todo)for(const t of d.todo)if(!t||typeof t.title!=='string'||!t.title.trim())throw Error('digest.todo 每项需要非空 title');
+  // Reuse the parser for normalisation + verification-code scrubbing.
+  return listenerParseDigest(JSON.stringify(d));
+}
+function listenerImportDigest(ctx,input,{storage=listenerStorage(ctx),now=new Date()}={}){
+  const until=input.until||(input.digest&&input.digest.until);
+  const summary=listenerValidateDigest(input.digest);
+  const digest={app:'Listener',schema:1,generatedAt:now.toISOString(),...summary};
+  return storage.importDigest(digest,until);
+}
+// Legacy in-app path: kept as a receiver-only fallback ({action:'digest'}).
+// The Sources page no longer calls it (page bridge + long AI wait hung).
 async function listenerDigest(ctx,{storage=listenerStorage(ctx),fetchDigest=null,reminderApi=null,now=new Date()}={}){
   const {since,records,remaining}=storage.pendingDigest();
   if(!records.length)return {ok:true,count:0,todo:0,created:0,skipped:0,since,remaining:0,digest:storage.latestDigest()};
@@ -100,7 +124,7 @@ function listenerRenderWidget(ctx,family='large',deps={}){
   w.addSpacer(10);
   if(!digest){
     text(w,'暂无摘要',20,ink,true);w.addSpacer(6);
-    text(w,'打开 Listener 生成摘要',12,muted);
+    text(w,'等快捷指令定时生成摘要',12,muted);
   }else{
     const max=family==='large'||family==='extraLarge'?6:family==='medium'?3:2;
     if(!digest.todo.length)text(w,'没有要处理的事',16,ink,true);

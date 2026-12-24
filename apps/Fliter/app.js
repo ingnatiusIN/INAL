@@ -25,11 +25,9 @@ function listenerSession(ctx){
           await ShareSheet.present([result.path]);
           return '已增量导出 '+result.count+' 条新记录。';
         }
-        case 'digest':{
-          const r=await listenerDigest(ctx,{storage:db});
-          if(!r.count)return '暂无新通知，摘要未更新。';
-          return '已生成摘要：'+r.count+' 条通知，'+r.todo+' 项待办（新建提醒 '+r.created+'，去重跳过 '+r.skipped+'）。';
-        }
+        // No in-page digest: the long AI wait over the page bridge hung at
+        // 「正在处理」. Summaries are Shortcuts-driven (export/import-digest);
+        // this page only displays the latest imported digest.
         case 'latestDigest':return db.latestDigest();
         case 'test':{
           const r=await listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',name:'Listener 测试',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';

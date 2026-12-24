@@ -107,7 +107,24 @@ function listenerStorage(ctx, fm=FileManager.local()) {
     return path;
   }
   function latestDigest(){const p=join(join(root,'digest'),'latest.json');if(!fm.fileExists(p))return null;try{return read(p);}catch(_){return null;}}
-  return {append,stats,archive,detail,token,exportAll,exportIncremental,pendingDigest,saveDigest,latestDigest};
+  // Shortcut-driven digest: export hands pending records to Shortcuts without
+  // advancing the watermark; import stores the summary Shortcuts got from the
+  // AI API and only then advances the watermark to the exported `until`.
+  // Re-importing the same `until` is a no-op (idempotent). Check-and-save is
+  // fully synchronous, so two imports cannot interleave mid-write.
+  function digestWatermark(){return readWatermark(join(root,'digest'),'state.json','摘要');}
+  function importDigest(digest,until){
+    if(typeof until!=='string'||!Number.isFinite(Date.parse(until)))throw Error('import-digest 需要 export-digest 返回的 until');
+    const state=digestWatermark(),latest=latestDigest();
+    if(state.lastAt&&Date.parse(until)<=Date.parse(state.lastAt))
+      return {ok:true,duplicate:true,count:latest&&latest.until===until?latest.count:0,todo:latest&&latest.until===until?latest.todo.length:0,until,remaining:pendingDigest().records.length};
+    const pending=afterWatermark(state),records=pending.filter(r=>Date.parse(r.receivedAt)<=Date.parse(until));
+    if(!records.length)throw Error('until 之前没有待摘要记录，导入中止');
+    const full={...digest,since:state.lastAt,until,count:records.length,remaining:pending.length-records.length};
+    saveDigest(full,records);
+    return {ok:true,duplicate:false,count:records.length,todo:full.todo.length,until,remaining:full.remaining};
+  }
+  return {append,stats,archive,detail,token,exportAll,exportIncremental,pendingDigest,saveDigest,latestDigest,importDigest};
 }
 
 // Local digest: summarise new notifications with the Intelligence AI config
@@ -182,6 +199,30 @@ async function listenerSyncReminders(todo,api){
   }
   return {created,skipped};
 }
+// Shortcut-driven path (1.0.6): Shortcuts exports pending records, calls the
+// AI API itself, creates Reminders natively, then imports the summary back.
+// Export never advances the watermark; import does, idempotently.
+function listenerExportDigest(ctx,{storage=listenerStorage(ctx)}={}){
+  const {since,records,remaining}=storage.pendingDigest();
+  return {ok:true,count:records.length,since,until:records.length?records[records.length-1].receivedAt:since,remaining,
+    records:records.map(r=>({name:r.payload.name||'未知应用',raw:String(r.payload.raw).replace(/\s+/g,' ').slice(0,300),timestamp:r.receivedAt}))};
+}
+function listenerValidateDigest(d){
+  if(!d||typeof d!=='object'||Array.isArray(d))throw Error('digest 必须是 JSON 对象');
+  for(const k of ['todo','school','money','chat'])if(d[k]!==undefined&&!Array.isArray(d[k]))throw Error('digest.'+k+' 必须是数组');
+  for(const k of ['noise','codes'])if(d[k]!==undefined&&!Number.isFinite(Number(d[k])))throw Error('digest.'+k+' 必须是数字');
+  if(d.todo)for(const t of d.todo)if(!t||typeof t.title!=='string'||!t.title.trim())throw Error('digest.todo 每项需要非空 title');
+  // Reuse the parser for normalisation + verification-code scrubbing.
+  return listenerParseDigest(JSON.stringify(d));
+}
+function listenerImportDigest(ctx,input,{storage=listenerStorage(ctx),now=new Date()}={}){
+  const until=input.until||(input.digest&&input.digest.until);
+  const summary=listenerValidateDigest(input.digest);
+  const digest={app:'Listener',schema:1,generatedAt:now.toISOString(),...summary};
+  return storage.importDigest(digest,until);
+}
+// Legacy in-app path: kept as a receiver-only fallback ({action:'digest'}).
+// The Sources page no longer calls it (page bridge + long AI wait hung).
 async function listenerDigest(ctx,{storage=listenerStorage(ctx),fetchDigest=null,reminderApi=null,now=new Date()}={}){
   const {since,records,remaining}=storage.pendingDigest();
   if(!records.length)return {ok:true,count:0,todo:0,created:0,skipped:0,since,remaining:0,digest:storage.latestDigest()};
@@ -212,7 +253,7 @@ function listenerRenderWidget(ctx,family='large',deps={}){
   w.addSpacer(10);
   if(!digest){
     text(w,'暂无摘要',20,ink,true);w.addSpacer(6);
-    text(w,'打开 Listener 生成摘要',12,muted);
+    text(w,'等快捷指令定时生成摘要',12,muted);
   }else{
     const max=family==='large'||family==='extraLarge'?6:family==='medium'?3:2;
     if(!digest.todo.length)text(w,'没有要处理的事',16,ink,true);
@@ -227,13 +268,19 @@ function listenerRenderWidget(ctx,family='large',deps={}){
   return w;
 }
 
-// External payloads: {raw, timestamp, name} to receive, {action:'export-incremental'} to export, {action:'digest'} to summarise new records (AI + Reminders).
+// External payloads: {raw, timestamp, name} to receive,
+// {action:'export-incremental'} to export a file,
+// {action:'export-digest'} / {action:'import-digest',until,digest} for the
+// Shortcuts-driven digest, {action:'digest'} legacy in-app AI fallback.
 async function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx),digestDeps=null}={}){
   try{
     if(typeof input==='string'){try{input=JSON.parse(input);}catch(_){throw Error('参数必须是字典或 JSON 文本');}}
-    if(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).join(',')==='action'&&input.action==='export-incremental')return storage.exportIncremental();
-    if(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).join(',')==='action'&&input.action==='digest'){const r=await listenerDigest(ctx,{storage,...(digestDeps||{})});return {ok:true,count:r.count,todo:r.todo,created:r.created,skipped:r.skipped,remaining:r.remaining};}
-    if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).sort().join(',')!=='name,raw,timestamp')throw Error('只接受 name、raw 和 timestamp 三个参数');
+    const keys=input&&typeof input==='object'&&!Array.isArray(input)?Object.keys(input).sort().join(','):'';
+    if(keys==='action'&&input.action==='export-incremental')return storage.exportIncremental();
+    if(keys==='action'&&input.action==='export-digest')return listenerExportDigest(ctx,{storage});
+    if((keys==='action,digest,until'||keys==='action,digest')&&input.action==='import-digest')return listenerImportDigest(ctx,input,{storage});
+    if(keys==='action'&&input.action==='digest'){const r=await listenerDigest(ctx,{storage,...(digestDeps||{})});return {ok:true,count:r.count,todo:r.todo,created:r.created,skipped:r.skipped,remaining:r.remaining};}
+    if(keys!=='name,raw,timestamp')throw Error('只接受 name、raw 和 timestamp 三个参数');
     if(typeof input.raw!=='string'||!input.raw.trim())throw Error('raw 必须为非空原文文本');
     if(typeof input.name!=='string'||!input.name.trim())throw Error('name 必须为非空应用名称文本');
     let timestamp=input.timestamp;if(timestamp instanceof Date){if(!Number.isFinite(timestamp.getTime()))throw Error('时间无效');timestamp=timestamp.toISOString();}
@@ -245,13 +292,13 @@ async function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx
 
 function listenerHTML(stats) {
   const safe=JSON.stringify(stats).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
-  return `<style>${LISTENER_CSS}</style><div id="listener" data-page="1"><div class="l-brand">INAL</div><div class="l-head"><h1 id="l-title">Listener(Ⅰ)</h1><span id="l-section">Overview</span></div><div class="l-viewport"><div class="l-track"><section class="l-page" aria-label="Archive"><div class="l-filter"><input id="l-search" type="search" placeholder="搜索原始记录" aria-label="搜索原始记录"><select id="l-source-filter" aria-label="应用筛选"><option value="">所有应用</option></select><select id="l-date-filter" aria-label="日期筛选"><option value="">所有日期</option></select></div><div id="l-list" aria-live="polite"></div><button id="l-more" class="l-more" hidden>加载更多</button></section><section class="l-page l-signal" aria-label="Overview"><div class="l-overview-top"><span>APPLICATION ACTIVITY</span><div class="l-scope" role="group" aria-label="统计范围"><button id="l-scope-today" aria-pressed="true">今日</button><button id="l-scope-total" aria-pressed="false">累计</button></div></div><div class="l-chart"><svg id="l-ring" viewBox="0 0 260 260" role="img" aria-label="应用通知占比"><circle cx="130" cy="130" r="123" fill="none" stroke="var(--l-line)" stroke-dasharray="1 5"/><circle cx="130" cy="130" r="98" fill="none" stroke="var(--l-line)" stroke-width="34"/><g id="l-segments" transform="rotate(-90 130 130)"></g><circle cx="130" cy="130" r="75" fill="none" stroke="var(--l-line)" stroke-width=".7"/></svg><div class="l-chart-center"><span id="l-chart-label">NOTIFICATIONS</span><strong id="l-total">0</strong><small id="l-chart-sub">来自 0 个应用</small></div></div><div class="l-app-heading"><h2>Applications</h2><button id="l-show-records" hidden>查看记录 ›</button><span id="l-app-hint">按接收量排序</span></div><div id="l-apps" class="l-apps"></div><p id="l-empty-apps" class="l-caption" hidden>暂无应用通知；新记录将自动显示。</p><div class="l-overview-footer"><span>本地存储 <b id="l-bytes">—</b></span><span>最近接收 <b id="l-last">—</b></span></div><p class="l-error" id="l-warning" hidden></p></section><section class="l-page" aria-label="Sources"><div id="l-source-state" class="l-source"></div><div class="l-guide"><h2>接入快捷指令</h2><ol><li>复制接收脚本，在 Scriptable 新建脚本，命名 <code>INAL Listener Receiver</code>，粘贴并保存。</li><li>在快捷指令中创建通知自动化，选择 App；将系统提供的完整信息原文赋给 <code>raw</code>。</li><li>将事件时间格式化为带时区的 ISO 8601 字符串，赋给 <code>timestamp</code>。</li><li>添加 Scriptable「运行脚本」，选择刚才的接收脚本，同时将通知的 App 属性（应用名称文本）赋给 <code>name</code>；将包含三个键的字典传入 Parameter。检查返回的 <code>ok</code>。</li></ol><p class="l-caption">不同 iOS 版本可用触发器和字段可能不同。锁屏及后台接收需真机验证。若只能获取当前时间，请明确它是采集时间。</p><div class="l-controls"><button class="l-control" id="l-copy-script">复制接收脚本</button><button class="l-control" id="l-copy-params">复制参数示例</button><button class="l-control" id="l-test">接收测试</button><button class="l-control" id="l-export">导出全部记录（JSON）</button><button class="l-control" id="l-export-incremental">导出增量（JSON）</button><button class="l-control" id="l-digest">生成摘要</button></div><div id="l-digest-view"></div><p class="l-feedback" id="l-feedback" role="status"></p></div></section></div></div><div class="l-pager" role="navigation" aria-label="切换页面"><button class="l-dot" data-l-page="0" aria-label="Archive"></button><button class="l-dot" data-l-page="1" aria-label="Overview" aria-current="page"></button><button class="l-dot" data-l-page="2" aria-label="Sources"></button></div></div><script>(${listenerClient.toString()})(${safe});</script>`;
+  return `<style>${LISTENER_CSS}</style><div id="listener" data-page="1"><div class="l-brand">INAL</div><div class="l-head"><h1 id="l-title">Listener(Ⅰ)</h1><span id="l-section">Overview</span></div><div class="l-viewport"><div class="l-track"><section class="l-page" aria-label="Archive"><div class="l-filter"><input id="l-search" type="search" placeholder="搜索原始记录" aria-label="搜索原始记录"><select id="l-source-filter" aria-label="应用筛选"><option value="">所有应用</option></select><select id="l-date-filter" aria-label="日期筛选"><option value="">所有日期</option></select></div><div id="l-list" aria-live="polite"></div><button id="l-more" class="l-more" hidden>加载更多</button></section><section class="l-page l-signal" aria-label="Overview"><div class="l-overview-top"><span>APPLICATION ACTIVITY</span><div class="l-scope" role="group" aria-label="统计范围"><button id="l-scope-today" aria-pressed="true">今日</button><button id="l-scope-total" aria-pressed="false">累计</button></div></div><div class="l-chart"><svg id="l-ring" viewBox="0 0 260 260" role="img" aria-label="应用通知占比"><circle cx="130" cy="130" r="123" fill="none" stroke="var(--l-line)" stroke-dasharray="1 5"/><circle cx="130" cy="130" r="98" fill="none" stroke="var(--l-line)" stroke-width="34"/><g id="l-segments" transform="rotate(-90 130 130)"></g><circle cx="130" cy="130" r="75" fill="none" stroke="var(--l-line)" stroke-width=".7"/></svg><div class="l-chart-center"><span id="l-chart-label">NOTIFICATIONS</span><strong id="l-total">0</strong><small id="l-chart-sub">来自 0 个应用</small></div></div><div class="l-app-heading"><h2>Applications</h2><button id="l-show-records" hidden>查看记录 ›</button><span id="l-app-hint">按接收量排序</span></div><div id="l-apps" class="l-apps"></div><p id="l-empty-apps" class="l-caption" hidden>暂无应用通知；新记录将自动显示。</p><div class="l-overview-footer"><span>本地存储 <b id="l-bytes">—</b></span><span>最近接收 <b id="l-last">—</b></span></div><p class="l-error" id="l-warning" hidden></p></section><section class="l-page" aria-label="Sources"><div id="l-source-state" class="l-source"></div><div class="l-guide"><h2>接入快捷指令</h2><ol><li>复制接收脚本，在 Scriptable 新建脚本，命名 <code>INAL Listener Receiver</code>，粘贴并保存。</li><li>在快捷指令中创建通知自动化，选择 App；将系统提供的完整信息原文赋给 <code>raw</code>。</li><li>将事件时间格式化为带时区的 ISO 8601 字符串，赋给 <code>timestamp</code>。</li><li>添加 Scriptable「运行脚本」，选择刚才的接收脚本，同时将通知的 App 属性（应用名称文本）赋给 <code>name</code>；将包含三个键的字典传入 Parameter。检查返回的 <code>ok</code>。</li></ol><p class="l-caption">不同 iOS 版本可用触发器和字段可能不同。锁屏及后台接收需真机验证。若只能获取当前时间，请明确它是采集时间。</p><div class="l-controls"><button class="l-control" id="l-copy-script">复制接收脚本</button><button class="l-control" id="l-copy-params">复制参数示例</button><button class="l-control" id="l-test">接收测试</button><button class="l-control" id="l-export">导出全部记录（JSON）</button><button class="l-control" id="l-export-incremental">导出增量（JSON）</button><button class="l-control" id="l-digest">刷新摘要</button></div><div id="l-digest-view"></div><p class="l-feedback" id="l-feedback" role="status"></p></div></section></div></div><div class="l-pager" role="navigation" aria-label="切换页面"><button class="l-dot" data-l-page="0" aria-label="Archive"></button><button class="l-dot" data-l-page="1" aria-label="Overview" aria-current="page"></button><button class="l-dot" data-l-page="2" aria-label="Sources"></button></div></div><script>(${listenerClient.toString()})(${safe});</script>`;
 }
 function listenerClient(initial){
   const root=document.getElementById('listener'),$=id=>document.getElementById('l-'+id),track=root.querySelector('.l-track'),pages=[...root.querySelectorAll('.l-page')],names=['Archive','Overview','Sources'];let current=1,seq=0,pending=null,stats=initial,filterTimer,refreshTimer,records=[],archiveOffset=0,archiveTotal=0,revision=0,openId='',gesture=null,scope='today',selectedApp='',renderKey='',disposed=false,suppressClickUntil=0;
   const fmt=t=>t?new Date(t).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—';const size=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
   const set=(el,v)=>{if(el.textContent!==String(v))el.textContent=v;};const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
-  const request=(op,data={})=>new Promise((resolve,reject)=>{if(disposed)return reject(Error('页面已关闭'));if(pending)return reject(Error('正在处理，请稍后重试'));const id=++seq;const timeout=setTimeout(()=>{if(pending&&pending.id===id){pending=null;reject(Error('接收接口超时，请重试'));}},op==='digest'?120000:8000);pending={id,resolve,reject,timeout};location.href='https://inal.invalid/listener/'+id+'/'+encodeURIComponent(JSON.stringify({op,data}));});
+  const request=(op,data={})=>new Promise((resolve,reject)=>{if(disposed)return reject(Error('页面已关闭'));if(pending)return reject(Error('正在处理，请稍后重试'));const id=++seq;const timeout=setTimeout(()=>{if(pending&&pending.id===id){pending=null;reject(Error('接收接口超时，请重试'));}},8000);pending={id,resolve,reject,timeout};location.href='https://inal.invalid/listener/'+id+'/'+encodeURIComponent(JSON.stringify({op,data}));});
   window.listenerReply=(id,result)=>{if(!pending||pending.id!==id)return;const p=pending;pending=null;clearTimeout(p.timeout);result.ok?p.resolve(result.value):p.reject(Error(result.error||'操作失败'));};
   function syncStats(next){stats=next;set($('last'),fmt(next.last));set($('bytes'),size(next.bytes));$('warning').hidden=!next.issues&&!next.indexWarning;set($('warning'),next.issues?`${next.issues} 条记录无法读取，原文件已保留。`:next.indexWarning?'索引暂不可写，原始记录仍保留。':'');const date=$('date-filter'),selected=date.value,dates=['',...next.dates];if([...date.options].map(o=>o.value).join()!==dates.join()){date.replaceChildren(...dates.map(d=>{const o=make('option','',d||'所有日期');o.value=d;return o;}));date.value=dates.includes(selected)?selected:'';}const af=$('source-filter'),chosen=af.value,appNames=['',...next.apps.map(a=>a.name).sort((a,b)=>a.localeCompare(b))];if(JSON.stringify([...af.options].map(o=>o.value))!==JSON.stringify(appNames)){af.replaceChildren(...appNames.map(n=>{const o=make('option','',n||'所有应用');o.value=n;return o;}));af.value=appNames.includes(chosen)?chosen:'';}const src=$('source-state');if(src.dataset.count!==String(next.sourceCount)||src.dataset.last!==String(next.last)){src.dataset.count=next.sourceCount;src.dataset.last=String(next.last);src.replaceChildren();src.append(make('h2','',next.sourceCount?'Apple Shortcuts':'尚未接入来源'));if(next.sourceCount){for(const [a,b] of [['接入方式','通知自动化'],['累计接收',next.sourceCount],['最近接收',fmt(next.last)]]){const line=make('div','l-source-line');line.append(make('span','l-label',a),make('span','',String(b)));src.append(line);}}else src.append(make('p','l-caption','按下方教程配置，成功收到正式记录后将在此显示来源。'));}draw();}
   const palette=['#397C68','#6DA1BE','#384843','#96BDD0','#CF8275','#DBC16F','#99BBA5','#B2A6C8'];
@@ -282,7 +329,7 @@ function listenerClient(initial){
   async function loadArchive(more=false){if(current!==0||document.hidden||disposed)return;const my=++revision;if(!more){archiveOffset=0;collapse();}if(pending){clearTimeout(filterTimer);filterTimer=setTimeout(()=>{if(my===revision)loadArchive(more);},160);return;}try{const result=await request('archive',{query:$('search').value,date:$('date-filter').value,name:$('source-filter').value,offset:more?records.length:0});if(my!==revision||current!==0||document.hidden)return;records=more?records.concat(result.items):result.items;archiveTotal=result.total;archiveOffset=records.length;renderRows();}catch(e){if(my!==revision||current!==0)return;const button=make('button','l-retry',e.message+'，重试');button.onclick=()=>loadArchive(more);$('list').replaceChildren(button);}}
   $('more').onclick=()=>loadArchive(true);for(const id of ['search','source-filter','date-filter'])$(id).addEventListener(id==='search'?'input':'change',()=>{clearTimeout(filterTimer);revision++;collapse();filterTimer=setTimeout(()=>loadArchive(),180);});
   async function refresh(){if(disposed||document.hidden||pending)return;try{const old=stats.count,next=await request('stats');if(document.hidden)return;syncStats(next);if(current===0&&old!==next.count&&!openId)loadArchive();}catch(e){$('warning').hidden=false;set($('warning'),e.message+'；下次刷新重试。');}}
-  function renderDigest(d){const view=$('digest-view');view.replaceChildren();if(!d){view.append(make('p','l-caption','暂无摘要。点「生成摘要」分析新通知，重要事项会自动进苹果提醒事项「提醒」列表。'));return;}
+  function renderDigest(d){const view=$('digest-view');view.replaceChildren();if(!d){view.append(make('p','l-caption','暂无摘要。摘要由快捷指令定时生成（见 README 教程），重要事项进苹果提醒事项「提醒」列表，小组件同步显示。'));return;}
     view.append(make('h2','','通知摘要'),make('p','l-caption',fmt(d.generatedAt)+' 生成 · '+d.count+' 条通知'));
     const section=(title,items)=>{if(!items.length)return;view.append(make('div','l-label',title));const ul=make('ul','l-digest-list');for(const t of items)ul.append(make('li','',t));view.append(ul);};
     section('要处理',d.todo.map(t=>t.title+(t.detail?'（'+t.detail+'）':'')));
@@ -291,7 +338,7 @@ function listenerClient(initial){
     const tail=[];if(d.codes)tail.push('收到验证码 '+d.codes+' 条');if(d.noise)tail.push('噪音 '+d.noise+' 条');
     if(tail.length)view.append(make('p','l-caption',tail.join(' · ')));}
   async function loadDigest(){try{renderDigest(await request('latestDigest'));}catch(_){}}
-  for(const [id,op] of [['copy-script','copyScript'],['copy-params','copyParams'],['test','test'],['export','export'],['export-incremental','exportIncremental'],['digest','digest']])$(id).onclick=async()=>{const b=$(id);b.disabled=true;set($('feedback'),'正在处理…');try{const response=await request(op);set($('feedback'),response);if(op==='digest')loadDigest();}catch(e){set($('feedback'),e.message+'；请重试。');}finally{b.disabled=false;}};
+  for(const [id,op] of [['copy-script','copyScript'],['copy-params','copyParams'],['test','test'],['export','export'],['export-incremental','exportIncremental']])$(id).onclick=async()=>{const b=$(id);b.disabled=true;set($('feedback'),'正在处理…');try{set($('feedback'),await request(op));}catch(e){set($('feedback'),e.message+'；请重试。');}finally{b.disabled=false;}};$('digest').onclick=async()=>{await loadDigest();set($('feedback'),'摘要由快捷指令定时生成（9/13/19/23 点），已刷新为最新一份。');};
   loadDigest();
   function pause(){collapse();revision++;root.setAttribute('data-paused','');clearInterval(refreshTimer);clearTimeout(filterTimer);}
   function resume(){if(disposed||document.hidden)return;root.removeAttribute('data-paused');clearInterval(refreshTimer);refreshTimer=setInterval(refresh,3000);if(current===0)loadArchive();refresh();}
@@ -325,11 +372,9 @@ function listenerSession(ctx){
           await ShareSheet.present([result.path]);
           return '已增量导出 '+result.count+' 条新记录。';
         }
-        case 'digest':{
-          const r=await listenerDigest(ctx,{storage:db});
-          if(!r.count)return '暂无新通知，摘要未更新。';
-          return '已生成摘要：'+r.count+' 条通知，'+r.todo+' 项待办（新建提醒 '+r.created+'，去重跳过 '+r.skipped+'）。';
-        }
+        // No in-page digest: the long AI wait over the page bridge hung at
+        // 「正在处理」. Summaries are Shortcuts-driven (export/import-digest);
+        // this page only displays the latest imported digest.
         case 'latestDigest':return db.latestDigest();
         case 'test':{
           const r=await listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',name:'Listener 测试',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';

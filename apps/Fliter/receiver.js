@@ -1,10 +1,16 @@
-// External payloads: {raw, timestamp, name} to receive, {action:'export-incremental'} to export, {action:'digest'} to summarise new records (AI + Reminders).
+// External payloads: {raw, timestamp, name} to receive,
+// {action:'export-incremental'} to export a file,
+// {action:'export-digest'} / {action:'import-digest',until,digest} for the
+// Shortcuts-driven digest, {action:'digest'} legacy in-app AI fallback.
 async function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx),digestDeps=null}={}){
   try{
     if(typeof input==='string'){try{input=JSON.parse(input);}catch(_){throw Error('参数必须是字典或 JSON 文本');}}
-    if(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).join(',')==='action'&&input.action==='export-incremental')return storage.exportIncremental();
-    if(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).join(',')==='action'&&input.action==='digest'){const r=await listenerDigest(ctx,{storage,...(digestDeps||{})});return {ok:true,count:r.count,todo:r.todo,created:r.created,skipped:r.skipped,remaining:r.remaining};}
-    if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).sort().join(',')!=='name,raw,timestamp')throw Error('只接受 name、raw 和 timestamp 三个参数');
+    const keys=input&&typeof input==='object'&&!Array.isArray(input)?Object.keys(input).sort().join(','):'';
+    if(keys==='action'&&input.action==='export-incremental')return storage.exportIncremental();
+    if(keys==='action'&&input.action==='export-digest')return listenerExportDigest(ctx,{storage});
+    if((keys==='action,digest,until'||keys==='action,digest')&&input.action==='import-digest')return listenerImportDigest(ctx,input,{storage});
+    if(keys==='action'&&input.action==='digest'){const r=await listenerDigest(ctx,{storage,...(digestDeps||{})});return {ok:true,count:r.count,todo:r.todo,created:r.created,skipped:r.skipped,remaining:r.remaining};}
+    if(keys!=='name,raw,timestamp')throw Error('只接受 name、raw 和 timestamp 三个参数');
     if(typeof input.raw!=='string'||!input.raw.trim())throw Error('raw 必须为非空原文文本');
     if(typeof input.name!=='string'||!input.name.trim())throw Error('name 必须为非空应用名称文本');
     let timestamp=input.timestamp;if(timestamp instanceof Date){if(!Number.isFinite(timestamp.getTime()))throw Error('时间无效');timestamp=timestamp.toISOString();}

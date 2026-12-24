@@ -104,5 +104,22 @@ function listenerStorage(ctx, fm=FileManager.local()) {
     return path;
   }
   function latestDigest(){const p=join(join(root,'digest'),'latest.json');if(!fm.fileExists(p))return null;try{return read(p);}catch(_){return null;}}
-  return {append,stats,archive,detail,token,exportAll,exportIncremental,pendingDigest,saveDigest,latestDigest};
+  // Shortcut-driven digest: export hands pending records to Shortcuts without
+  // advancing the watermark; import stores the summary Shortcuts got from the
+  // AI API and only then advances the watermark to the exported `until`.
+  // Re-importing the same `until` is a no-op (idempotent). Check-and-save is
+  // fully synchronous, so two imports cannot interleave mid-write.
+  function digestWatermark(){return readWatermark(join(root,'digest'),'state.json','摘要');}
+  function importDigest(digest,until){
+    if(typeof until!=='string'||!Number.isFinite(Date.parse(until)))throw Error('import-digest 需要 export-digest 返回的 until');
+    const state=digestWatermark(),latest=latestDigest();
+    if(state.lastAt&&Date.parse(until)<=Date.parse(state.lastAt))
+      return {ok:true,duplicate:true,count:latest&&latest.until===until?latest.count:0,todo:latest&&latest.until===until?latest.todo.length:0,until,remaining:pendingDigest().records.length};
+    const pending=afterWatermark(state),records=pending.filter(r=>Date.parse(r.receivedAt)<=Date.parse(until));
+    if(!records.length)throw Error('until 之前没有待摘要记录，导入中止');
+    const full={...digest,since:state.lastAt,until,count:records.length,remaining:pending.length-records.length};
+    saveDigest(full,records);
+    return {ok:true,duplicate:false,count:records.length,todo:full.todo.length,until,remaining:full.remaining};
+  }
+  return {append,stats,archive,detail,token,exportAll,exportIncremental,pendingDigest,saveDigest,latestDigest,importDigest};
 }

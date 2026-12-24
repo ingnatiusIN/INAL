@@ -26,12 +26,42 @@ Nexus 程序安装路径与数据分离，更新不覆盖 `data/Fliter`。接收
 
 快捷指令定时邮件用法：自动化（每天 9:00/13:00/19:00/23:00）中用 Scriptable「运行脚本」选择接收器脚本，Parameter 传 `{"action":"export-incremental"}`；返回 `{ok,count,path,since,until,exportedAt}`。count 大于 0 时把 path 指向的文件作为邮件附件发送（主题如 `Fliter通知 2026-12-25 09:00`），count 为 0 时跳过发送。接收通知的参数格式不变。
 
-## 通知摘要（1.0.5）
-本地分析新通知并生成结构化摘要：要处理 / 学校与活动 / 钱 / 聊天活跃度（只报发送者与条数，不写聊天内容）/ 噪音计数；验证码只计数、绝不写原文。AI 复用 Intelligence 的服务地址、模型与 Keychain 密钥（与 Flux 一致），未配置时明确报错。摘要水位存 `data/Fliter/digest/state.json`，与增量导出水位互不干扰；单次最多分析 300 条，超出部分下次继续。摘要存 `data/Fliter/digest/`（latest.json + 历史文件），分析成功才推进水位，失败不推进可重试；无新通知时不调用 AI。通知原文会发送到用户配置的 AI 服务。
+## 通知摘要（1.0.6，快捷指令驱动）
+摘要链路由快捷指令驱动，不再在 Listener 页面内调用 AI（页面桥长等待会卡在「正在处理」）：快捷指令定时导出增量通知 → 自己请求 AI API → 原生动作建提醒事项 → 把摘要导回 Listener 存 `data/Fliter/digest/latest.json` 供页面与大号小组件显示。摘要水位存 `data/Fliter/digest/state.json`，与增量导出水位互不干扰；单次最多 300 条、每条原文截断 300 字，超出下次继续。export 不推进水位，import 成功才推进到 export 返回的 `until`；同一 `until` 重复 import 幂等无操作。API 失败时不要 import，下次重试不漏。验证码在导入时本地打码（提示词禁写 + 正则隐藏双保险）。通知原文会发送到快捷指令里配置的 AI 服务。
 
-触发方式：Sources 页「生成摘要」手动触发并在页内查看；或快捷指令自动化（每天 9:00/13:00/19:00/23:00）用 Scriptable「运行脚本」选择接收器脚本，Parameter 传 `{"action":"digest"}`，返回 `{ok,count,todo,created,skipped,remaining}`。
+接收器两个动作（Parameter 传字典）：
+- `{"action":"export-digest"}` → `{ok,count,since,until,remaining,records:[{name,raw,timestamp}]}`，无新通知 count 为 0。
+- `{"action":"import-digest","until":"<export 返回的 until>","digest":{...AI 返回的结构化摘要...}}` → `{ok,duplicate,count,todo,until,remaining}`。
 
-提醒事项联动：摘要中「要处理」事项自动写入苹果提醒事项「提醒」列表（作业与日程不分类），标题按「几月几日周几 什么事情 在哪里」命名、当日随机事情不加日期前缀；与现有未完成提醒同标题去重，不重复建。首次运行会请求提醒事项权限。
+旧的 `{"action":"digest"}`（Listener 内调 AI + 写提醒事项）保留为备用，页面按钮已改为「刷新摘要」只展示最新一份，不再走它。
+
+### 快捷指令搭建教程（一次性）
+准备：AI 服务地址、密钥、模型与 Intelligence 里配置的同一套（地址填到 `/v1` 为止，如 `https://api.example.com/v1`；密钥即 Intelligence 里填的那个）。下面占位符 `<API地址>`、`<密钥>`、`<模型>` 替换成自己的，不要把密钥发给任何人。
+
+新建快捷指令「通知摘要」，动作依次添加：
+1. **文本**：内容 `{"action":"export-digest"}`。
+2. **运行脚本**（Scriptable）：脚本选 `INAL Listener Receiver`，Parameter 选上一步的文本。结果存为变量「导出」。
+3. **获取字典值**：字典选「导出」，键 `count`。
+4. **如果**：上一步「大于 0」时执行下面全部，否则直接结束（无新通知不花 API 钱）。
+5. **获取字典值**：键 `records`（存变量「通知列表」）；再取键 `until`（存变量「until」）。
+6. **文本**（提示词，把「通知列表」变量插到最后一行）：
+
+```
+你是通知摘要器。把下面通知整理成结构化摘要，只输出 JSON 对象，不要解释、不要代码围栏。格式：
+{"todo":[{"title":"待办标题","detail":"补充说明","due":"2026-12-26T09:30:00+08:00 或 null"}],"school":["学校与活动事项"],"money":["钱相关汇总"],"chat":[{"name":"发送者","count":条数}],"noise":噪音条数,"codes":验证码条数}
+规则：todo 只放需要本人处理的事项（作业截止、比赛、缴费、取件、回复等），标题按「几月几日周几 什么事情 在哪里」命名，当日随机事情不加日期前缀；school 放学校通知与活动信息（已进 todo 的不重复）；money 汇总支付/扣款/退款，只报金额与对象；chat 只报聊天发送者与条数，绝不写聊天内容；营销、点赞、关注、系统推广计入 noise；验证码只计入 codes，绝不写出验证码原文。没有的类别给空数组或 0。
+通知列表（JSON）：
+[在此插入变量「通知列表」]
+```
+
+7. **获取 URL 内容**：URL 填 `<API地址>/chat/completions`，方法 POST；请求头加 `Content-Type: application/json` 与 `Authorization: Bearer <密钥>`；请求正文选 JSON，添加字段：`model`（文本，填 `<模型>`）、`temperature`（数字 0）、`messages`（数组，含一个字典：`role`=`user`、`content`=上一步提示词文本）。
+8. **获取字典值**：对上一步结果依次取 `choices` → 第一项 → `message` → `content`，得到 AI 返回的摘要 JSON 文本，存变量「摘要文本」。（快捷指令里用「获取字典值」逐层取；choices 是列表，先「从列表中获取项目」取第一项。）
+9. **从输入获取字典**：输入选「摘要文本」，得到字典存变量「摘要」。
+10. **获取字典值**：键 `todo`；**重复**（对每一项）：取该项 `title` → **添加提醒事项**：标题选 title，列表选「提醒」，备注选该项 `detail`，有 `due` 时提醒时间选 due。（同标题重复建的风险由你勾掉旧的控制；AI 每次只分析新通知，正常不重复。）
+11. **字典**：新建字典三键——`action`=`import-digest`、`until`=变量「until」、`digest`=变量「摘要」。
+12. **运行脚本**（Scriptable）：脚本选 `INAL Listener Receiver`，Parameter 选上一步字典。检查返回 `ok` 为真；`duplicate` 为真说明这批已导入过，无需处理。
+
+自动化定时：快捷指令 App → 自动化 → 新建个人自动化 → 特定时间，分别建 9:00、13:00、19:00、23:00 四个（或一个自动化选多个时间如系统支持），运行「通知摘要」，关闭「运行前询问」。
 
 大号小组件：显示最新摘要的待办事项、待办条数与更新时间，深浅主题跟随系统，无摘要时显示空状态。添加方法二选一：把本目录 `Listener小组件.js` 复制到 Scriptable 命名为「Listener小组件」，桌面长按添加 Scriptable 大号小组件并选择它；或用 Origin 脚本添加小组件、Parameter 传 `widget/Fliter`。刷新由 iOS 决定（约 15 分钟级）。应用未提供操作系统级沙盒权限隔离；Scriptable 宿主本身对其本地文件有访问权。
 
@@ -44,6 +74,7 @@ Nexus 仅增加精确 `Fliter` ID 特例、Listener 全屏内嵌入口与本地�
 - `node tests/listener.test.js`：PASS，108 次独立写入、原文保留、异常参数、分页与搜索、索引重建、损坏文件、测试隔离、写入失败、独立接收脚本模拟。
 - `node tests/listener-incremental.test.js`：PASS，水位推进、写入失败不推进、空增量、重复调用不重复导出、增量与全量格式一致、测试记录隔离、UI 桥增量分享。
 - `node tests/listener-digest.test.js`：PASS，摘要水位推进/失败不推进、空增量不调 AI、结构解析、验证码打码、提醒事项同标题去重（mock）、小组件数据与空状态（mock）。
+- `node tests/listener-shortcut-digest.test.js`：PASS，export-digest 不推进水位、import-digest 校验/打码/推进、重复 import 幂等、空增量、页面桥不再跑页内摘要、小组件读导入摘要。
 - `node tests/hub-smoke.js`, `node tests/routes-smoke.js`, `node tests/flux-smoke.js`, `node tests/flux-integration.js`, `node tests/whisper-smoke.js`, `node tests/intelligence.test.js`：PASS。
 - `node tests/intelligence-integration.test.js`：3 PASS / 1 FAIL，现有 main 的 registry 固定 0.1.1 安装包大小 61083 B，main 工作树 Intelligence 0.1.2 产物 64719 B；该测试将两版本直接比较。与 Listener 变更无关；不修改其他应用。
 - `node tests/listener-browser.js`：已编写真实构建产物的 420×912 / 375×812 浏览器测试（使用模拟本地桥），当前执行器缺少 Chromium 二进制，官方 CDN 下载 403，远程浏览器不能连接本地服务；尚未通过截图、排版量测、手势与视觉确认。可指定 `CHROME_PATH`、`LISTENER_SCREENSHOTS` 重跑。
