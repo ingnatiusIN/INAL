@@ -64,16 +64,16 @@
     {
       "id": "Fliter",
       "name": "Listener(Ⅰ)",
-      "description": "数据收集器 · 本地收集、快捷指令摘要与提醒联动",
-      "version": "1.0.6",
-      "commit": "f0dc4d263af438f63f63caf0aee2f6b1af9911b5",
+      "description": "数据收集器 · 本地收集、上传私人仓库与摘要联动",
+      "version": "1.0.7",
+      "commit": "b0f1ab25dec6c555e78832be5d5a032fb54383fc",
       "entry": "apps/Fliter/main.js",
       "icon": "radar",
       "publishedAt": "2026-12-25",
-      "changelog": "摘要改快捷指令驱动：接收器新增 export-digest（导出增量通知不推进水位）与 import-digest（校验打码后存摘要、幂等推进水位），快捷指令请求 AI API 并原生建提醒事项，结果导回供页面与大号小组件显示；页面按钮改为刷新摘要，不再页内调 AI 卡死。旧 action digest 保留备用。README 附快捷指令搭建教程与提示词。",
-      "packageSizeBytes": 57238,
+      "changelog": "通知改上传 GitHub 私人仓库：接收器新增 upload-github，复用 Whisper 已配对的仓库与令牌，把增量通知打包 JSON 传到仓库 notifications/ 目录，成功才推进独立上传水位、失败重试不漏、无新通知不发请求；Sources 页加「上传到 GitHub」按钮。快捷指令只剩一个运行脚本动作，助手定期读仓库做摘要。1.0.6 的 export/import-digest 保留备用。",
+      "packageSizeBytes": 61026,
       "storageDescription": "本地 data/Fliter；原始记录永久保存，更新与卸载保留数据。",
-      "networkDescription": "安装更新需要联网；接收、统计、搜索和显示离线。摘要由快捷指令把新通知原文发送到用户配置的 AI 服务，Listener 本身不联网分析。",
+      "networkDescription": "安装更新需要联网；接收、统计、搜索和显示离线。上传时把新通知原文发送到用户 Whisper 已配对的 GitHub 私人仓库（仓库协作者可见）；摘要由助手读取仓库生成。",
       "hubMode": "inline"
     }
   ]
