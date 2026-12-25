@@ -26,7 +26,17 @@ Nexus 程序安装路径与数据分离，更新不覆盖 `data/Fliter`。接收
 
 快捷指令定时邮件用法：自动化（每天 9:00/13:00/19:00/23:00）中用 Scriptable「运行脚本」选择接收器脚本，Parameter 传 `{"action":"export-incremental"}`；返回 `{ok,count,path,since,until,exportedAt}`。count 大于 0 时把 path 指向的文件作为邮件附件发送（主题如 `Fliter通知 2026-12-25 09:00`），count 为 0 时跳过发送。接收通知的参数格式不变。
 
-## 通知摘要（1.0.6，快捷指令驱动）
+## 上传 GitHub 私人仓库（1.0.7，现行摘要通道）
+通知原文上传到 Whisper 已配对的私人仓库 `notifications/` 目录，由助手定期读取做摘要。复用 Whisper 存在 Keychain 的仓库与令牌（`whisper.v2.config`，兼容旧键），Listener 不单独存令牌。上传水位存 `data/Fliter/upload/state.json`，与导出、摘要水位互不干扰；单次最多 1000 条，GitHub 接受后才推进水位，失败不推进、下次重试不漏；无新通知返回 count 0、不发请求。文件结构与增量导出一致（app/schema/exportedAt/since/until/count/records，records 为原始记录）。注意：仓库的其他协作者也能看到上传的通知原文。
+
+接收器动作（Parameter 传字典）：`{"action":"upload-github"}` → `{ok,count,path,since,until,remaining}`。Sources 页也有「上传到 GitHub」按钮可手动触发。
+
+快捷指令搭建（一次性，替代 1.0.6 的 AI 摘要串）：
+1. 新建快捷指令「通知上传」，只加两个动作：**文本**内容 `{"action":"upload-github"}`；**运行脚本**（Scriptable）选 `INAL Listener Receiver`，Parameter 选上一步文本。
+2. 自动化 → 新建个人自动化 → 特定时间，分别建 9:00、13:00、19:00、23:00 四个，运行「通知上传」，关闭「运行前询问」。
+3. 先手动跑一次验证：返回 `ok` 为真且 count 大于 0，仓库 `notifications/` 出现新文件；再跑一次应返回 count 0。
+
+## 通知摘要（1.0.6，快捷指令驱动，备用）
 摘要链路由快捷指令驱动，不再在 Listener 页面内调用 AI（页面桥长等待会卡在「正在处理」）：快捷指令定时导出增量通知 → 自己请求 AI API → 原生动作建提醒事项 → 把摘要导回 Listener 存 `data/Fliter/digest/latest.json` 供页面与大号小组件显示。摘要水位存 `data/Fliter/digest/state.json`，与增量导出水位互不干扰；单次最多 300 条、每条原文截断 300 字，超出下次继续。export 不推进水位，import 成功才推进到 export 返回的 `until`；同一 `until` 重复 import 幂等无操作。API 失败时不要 import，下次重试不漏。验证码在导入时本地打码（提示词禁写 + 正则隐藏双保险）。通知原文会发送到快捷指令里配置的 AI 服务。
 
 接收器两个动作（Parameter 传字典）：
@@ -66,7 +76,7 @@ Nexus 程序安装路径与数据分离，更新不覆盖 `data/Fliter`。接收
 大号小组件：显示最新摘要的待办事项、待办条数与更新时间，深浅主题跟随系统，无摘要时显示空状态。添加方法二选一：把本目录 `Listener小组件.js` 复制到 Scriptable 命名为「Listener小组件」，桌面长按添加 Scriptable 大号小组件并选择它；或用 Origin 脚本添加小组件、Parameter 传 `widget/Fliter`。刷新由 iOS 决定（约 15 分钟级）。应用未提供操作系统级沙盒权限隔离；Scriptable 宿主本身对其本地文件有访问权。
 
 ## 源码与构建
-`receiver.js`、`storage.js`、`digest.js`、`ui.js`、`ui.css`、`app.js`、`shortcut.js`、`Listener小组件.js` → `node scripts/build-listener.js` → `main.js`。
+`receiver.js`、`storage.js`、`digest.js`、`github.js`、`ui.js`、`ui.css`、`app.js`、`shortcut.js`、`Listener小组件.js` → `node scripts/build-listener.js` → `main.js`。
 
 Nexus 仅增加精确 `Fliter` ID 特例、Listener 全屏内嵌入口与本地查询桥（仅已打开 Listener 才处理）。沿用现有 Ionic 派生左边缘返回和进入转场；内部普通区域横向滑动。桥使用已有 `shouldAllowRequest` 拦截保留域名、页面加载后一次性 JS 回复（无启动前调用及长驻 callback），仅在 Listener 生效；设备兼容性待验收。应用包含无新增运行时依赖的 SVG 环形统计图、应用名称搜索与筛选、原文只读展示；3 秒前台刷新，50 条分页，今日/累计以本机接收日期统计。页面不可见暂停，无持续绘图循环。按用户确认采用固定浅色 Overview 方案；旧记录保留原文，不迁移，不纳入按应用统计。设计过程参考 Anthropic `frontend-design` 指南（仅阅读，未引入运行代码/依赖）。
 
@@ -74,6 +84,7 @@ Nexus 仅增加精确 `Fliter` ID 特例、Listener 全屏内嵌入口与本地�
 - `node tests/listener.test.js`：PASS，108 次独立写入、原文保留、异常参数、分页与搜索、索引重建、损坏文件、测试隔离、写入失败、独立接收脚本模拟。
 - `node tests/listener-incremental.test.js`：PASS，水位推进、写入失败不推进、空增量、重复调用不重复导出、增量与全量格式一致、测试记录隔离、UI 桥增量分享。
 - `node tests/listener-digest.test.js`：PASS，摘要水位推进/失败不推进、空增量不调 AI、结构解析、验证码打码、提醒事项同标题去重（mock）、小组件数据与空状态（mock）。
+- `node tests/listener-github-upload.test.js`：PASS，空增量不发请求、上传失败水位不推进、成功推进、base64 载荷可解回原始记录、未配对时明确报错。
 - `node tests/listener-shortcut-digest.test.js`：PASS，export-digest 不推进水位、import-digest 校验/打码/推进、重复 import 幂等、空增量、页面桥不再跑页内摘要、小组件读导入摘要。
 - `node tests/hub-smoke.js`, `node tests/routes-smoke.js`, `node tests/flux-smoke.js`, `node tests/flux-integration.js`, `node tests/whisper-smoke.js`, `node tests/intelligence.test.js`：PASS。
 - `node tests/intelligence-integration.test.js`：3 PASS / 1 FAIL，现有 main 的 registry 固定 0.1.1 安装包大小 61083 B，main 工作树 Intelligence 0.1.2 产物 64719 B；该测试将两版本直接比较。与 Listener 变更无关；不修改其他应用。

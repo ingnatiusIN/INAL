@@ -121,5 +121,12 @@ function listenerStorage(ctx, fm=FileManager.local()) {
     saveDigest(full,records);
     return {ok:true,duplicate:false,count:records.length,todo:full.todo.length,until,remaining:full.remaining};
   }
-  return {append,stats,archive,detail,token,exportAll,exportIncremental,pendingDigest,saveDigest,latestDigest,importDigest};
+  // GitHub upload watermark (upload/state.json), independent from export/digest.
+  function pendingUpload(limit=1000){
+    const state=readWatermark(join(root,'upload'),'state.json','上传');
+    const all=afterWatermark(state),records=all.slice(0,limit);
+    return {since:state.lastAt,records,remaining:all.length-records.length};
+  }
+  function markUploaded(until,lastIds){writeWatermark(join(root,'upload'),'state.json',until,lastIds);}
+  return {append,stats,archive,detail,token,exportAll,exportIncremental,pendingDigest,saveDigest,latestDigest,importDigest,pendingUpload,markUploaded};
 }

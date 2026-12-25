@@ -1,14 +1,16 @@
 // External payloads: {raw, timestamp, name} to receive,
 // {action:'export-incremental'} to export a file,
 // {action:'export-digest'} / {action:'import-digest',until,digest} for the
-// Shortcuts-driven digest, {action:'digest'} legacy in-app AI fallback.
-async function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx),digestDeps=null}={}){
+// Shortcuts-driven digest, {action:'upload-github'} push to the Whisper
+// private repo, {action:'digest'} legacy in-app AI fallback.
+async function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx),digestDeps=null,uploadDeps=null}={}){
   try{
     if(typeof input==='string'){try{input=JSON.parse(input);}catch(_){throw Error('参数必须是字典或 JSON 文本');}}
     const keys=input&&typeof input==='object'&&!Array.isArray(input)?Object.keys(input).sort().join(','):'';
     if(keys==='action'&&input.action==='export-incremental')return storage.exportIncremental();
     if(keys==='action'&&input.action==='export-digest')return listenerExportDigest(ctx,{storage});
     if((keys==='action,digest,until'||keys==='action,digest')&&input.action==='import-digest')return listenerImportDigest(ctx,input,{storage});
+    if(keys==='action'&&input.action==='upload-github')return await listenerUploadGithub(ctx,{storage,...(uploadDeps||{})});
     if(keys==='action'&&input.action==='digest'){const r=await listenerDigest(ctx,{storage,...(digestDeps||{})});return {ok:true,count:r.count,todo:r.todo,created:r.created,skipped:r.skipped,remaining:r.remaining};}
     if(keys!=='name,raw,timestamp')throw Error('只接受 name、raw 和 timestamp 三个参数');
     if(typeof input.raw!=='string'||!input.raw.trim())throw Error('raw 必须为非空原文文本');

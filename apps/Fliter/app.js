@@ -29,6 +29,10 @@ function listenerSession(ctx){
         // 「正在处理」. Summaries are Shortcuts-driven (export/import-digest);
         // this page only displays the latest imported digest.
         case 'latestDigest':return db.latestDigest();
+        case 'uploadGithub':{
+          const r=await listenerUploadGithub(ctx,{storage:db});
+          return r.count?'已上传 '+r.count+' 条通知到 GitHub 私人仓库。':'暂无新通知，无需上传。';
+        }
         case 'test':{
           const r=await listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',name:'Listener 测试',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';
         }

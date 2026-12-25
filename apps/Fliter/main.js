@@ -124,7 +124,14 @@ function listenerStorage(ctx, fm=FileManager.local()) {
     saveDigest(full,records);
     return {ok:true,duplicate:false,count:records.length,todo:full.todo.length,until,remaining:full.remaining};
   }
-  return {append,stats,archive,detail,token,exportAll,exportIncremental,pendingDigest,saveDigest,latestDigest,importDigest};
+  // GitHub upload watermark (upload/state.json), independent from export/digest.
+  function pendingUpload(limit=1000){
+    const state=readWatermark(join(root,'upload'),'state.json','上传');
+    const all=afterWatermark(state),records=all.slice(0,limit);
+    return {since:state.lastAt,records,remaining:all.length-records.length};
+  }
+  function markUploaded(until,lastIds){writeWatermark(join(root,'upload'),'state.json',until,lastIds);}
+  return {append,stats,archive,detail,token,exportAll,exportIncremental,pendingDigest,saveDigest,latestDigest,importDigest,pendingUpload,markUploaded};
 }
 
 // Local digest: summarise new notifications with the Intelligence AI config
@@ -268,17 +275,65 @@ function listenerRenderWidget(ctx,family='large',deps={}){
   return w;
 }
 
+// GitHub upload (1.0.7): push pending notifications as one JSON file to the
+// private repo already paired in Whisper (same Keychain config), under
+// notifications/. Watermark advances only after GitHub accepts the file;
+// failures leave it untouched so the next run retries in full.
+function listenerGithubConfig(){
+  const validRepo=x=>typeof x==='string'&&/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(x)&&!x.split('/').some(v=>v==='.'||v==='..');
+  try{
+    if(typeof Keychain==='undefined')return null;
+    let c=null;try{c=JSON.parse(Keychain.get('whisper.v2.config'));}catch(_){}
+    if(!c||!validRepo(c.repo)||!c.token){
+      const get=k=>Keychain.contains(k)?Keychain.get(k):'';
+      c={repo:get('whisper.repo'),token:get('whisper.token')};
+    }
+    if(!validRepo(c.repo)||typeof c.token!=='string'||!c.token||/\s/.test(c.token))return null;
+    return {repo:c.repo,token:c.token};
+  }catch(_){return null;}
+}
+function listenerBase64(text){
+  if(typeof Data!=='undefined'&&Data.fromString)return Data.fromString(text).toBase64String();
+  return Buffer.from(text,'utf8').toString('base64');
+}
+async function listenerUploadGithub(ctx,{storage=listenerStorage(ctx),config=null,request=null}={}){
+  const cfg=config||listenerGithubConfig();
+  if(!cfg)throw Error('未找到 Whisper 配对配置：请先在 Whisper 里完成仓库与令牌配对');
+  const {since,records,remaining}=storage.pendingUpload();
+  if(!records.length)return {ok:true,count:0,path:null,since,until:since,remaining:0};
+  const exportedAt=new Date().toISOString(),until=records[records.length-1].receivedAt;
+  const data={app:'Listener',schema:1,exportedAt,since,until,count:records.length,records};
+  const stamp=exportedAt.replace(/[-:]/g,'').replace('T','-').slice(0,13);
+  const path='notifications/upload-'+stamp+'-'+storage.token()+'.json';
+  const body={message:'Listener notifications '+stamp+' ('+records.length+')',content:listenerBase64(JSON.stringify(data))};
+  let status;
+  if(request){status=await request(cfg,path,body);}
+  else{
+    const req=new Request('https://api.github.com/repos/'+cfg.repo+'/contents/'+path);
+    req.method='PUT';req.timeoutInterval=60;
+    req.headers={Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'};
+    req.body=JSON.stringify(body);
+    try{await req.loadString();}catch(_){throw Error('GitHub 上传失败，请检查网络');}
+    status=req.response&&req.response.statusCode;
+  }
+  if(status!==200&&status!==201)throw Error('GitHub 上传返回 '+(status||'异常')+'，水位未推进，下次重试');
+  storage.markUploaded(until,records.filter(r=>r.receivedAt===until).map(r=>r.id));
+  return {ok:true,count:records.length,path,since,until,remaining};
+}
+
 // External payloads: {raw, timestamp, name} to receive,
 // {action:'export-incremental'} to export a file,
 // {action:'export-digest'} / {action:'import-digest',until,digest} for the
-// Shortcuts-driven digest, {action:'digest'} legacy in-app AI fallback.
-async function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx),digestDeps=null}={}){
+// Shortcuts-driven digest, {action:'upload-github'} push to the Whisper
+// private repo, {action:'digest'} legacy in-app AI fallback.
+async function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx),digestDeps=null,uploadDeps=null}={}){
   try{
     if(typeof input==='string'){try{input=JSON.parse(input);}catch(_){throw Error('参数必须是字典或 JSON 文本');}}
     const keys=input&&typeof input==='object'&&!Array.isArray(input)?Object.keys(input).sort().join(','):'';
     if(keys==='action'&&input.action==='export-incremental')return storage.exportIncremental();
     if(keys==='action'&&input.action==='export-digest')return listenerExportDigest(ctx,{storage});
     if((keys==='action,digest,until'||keys==='action,digest')&&input.action==='import-digest')return listenerImportDigest(ctx,input,{storage});
+    if(keys==='action'&&input.action==='upload-github')return await listenerUploadGithub(ctx,{storage,...(uploadDeps||{})});
     if(keys==='action'&&input.action==='digest'){const r=await listenerDigest(ctx,{storage,...(digestDeps||{})});return {ok:true,count:r.count,todo:r.todo,created:r.created,skipped:r.skipped,remaining:r.remaining};}
     if(keys!=='name,raw,timestamp')throw Error('只接受 name、raw 和 timestamp 三个参数');
     if(typeof input.raw!=='string'||!input.raw.trim())throw Error('raw 必须为非空原文文本');
@@ -292,7 +347,7 @@ async function listenerReceive(ctx,input,{test=false,storage=listenerStorage(ctx
 
 function listenerHTML(stats) {
   const safe=JSON.stringify(stats).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
-  return `<style>${LISTENER_CSS}</style><div id="listener" data-page="1"><div class="l-brand">INAL</div><div class="l-head"><h1 id="l-title">Listener(Ⅰ)</h1><span id="l-section">Overview</span></div><div class="l-viewport"><div class="l-track"><section class="l-page" aria-label="Archive"><div class="l-filter"><input id="l-search" type="search" placeholder="搜索原始记录" aria-label="搜索原始记录"><select id="l-source-filter" aria-label="应用筛选"><option value="">所有应用</option></select><select id="l-date-filter" aria-label="日期筛选"><option value="">所有日期</option></select></div><div id="l-list" aria-live="polite"></div><button id="l-more" class="l-more" hidden>加载更多</button></section><section class="l-page l-signal" aria-label="Overview"><div class="l-overview-top"><span>APPLICATION ACTIVITY</span><div class="l-scope" role="group" aria-label="统计范围"><button id="l-scope-today" aria-pressed="true">今日</button><button id="l-scope-total" aria-pressed="false">累计</button></div></div><div class="l-chart"><svg id="l-ring" viewBox="0 0 260 260" role="img" aria-label="应用通知占比"><circle cx="130" cy="130" r="123" fill="none" stroke="var(--l-line)" stroke-dasharray="1 5"/><circle cx="130" cy="130" r="98" fill="none" stroke="var(--l-line)" stroke-width="34"/><g id="l-segments" transform="rotate(-90 130 130)"></g><circle cx="130" cy="130" r="75" fill="none" stroke="var(--l-line)" stroke-width=".7"/></svg><div class="l-chart-center"><span id="l-chart-label">NOTIFICATIONS</span><strong id="l-total">0</strong><small id="l-chart-sub">来自 0 个应用</small></div></div><div class="l-app-heading"><h2>Applications</h2><button id="l-show-records" hidden>查看记录 ›</button><span id="l-app-hint">按接收量排序</span></div><div id="l-apps" class="l-apps"></div><p id="l-empty-apps" class="l-caption" hidden>暂无应用通知；新记录将自动显示。</p><div class="l-overview-footer"><span>本地存储 <b id="l-bytes">—</b></span><span>最近接收 <b id="l-last">—</b></span></div><p class="l-error" id="l-warning" hidden></p></section><section class="l-page" aria-label="Sources"><div id="l-source-state" class="l-source"></div><div class="l-guide"><h2>接入快捷指令</h2><ol><li>复制接收脚本，在 Scriptable 新建脚本，命名 <code>INAL Listener Receiver</code>，粘贴并保存。</li><li>在快捷指令中创建通知自动化，选择 App；将系统提供的完整信息原文赋给 <code>raw</code>。</li><li>将事件时间格式化为带时区的 ISO 8601 字符串，赋给 <code>timestamp</code>。</li><li>添加 Scriptable「运行脚本」，选择刚才的接收脚本，同时将通知的 App 属性（应用名称文本）赋给 <code>name</code>；将包含三个键的字典传入 Parameter。检查返回的 <code>ok</code>。</li></ol><p class="l-caption">不同 iOS 版本可用触发器和字段可能不同。锁屏及后台接收需真机验证。若只能获取当前时间，请明确它是采集时间。</p><div class="l-controls"><button class="l-control" id="l-copy-script">复制接收脚本</button><button class="l-control" id="l-copy-params">复制参数示例</button><button class="l-control" id="l-test">接收测试</button><button class="l-control" id="l-export">导出全部记录（JSON）</button><button class="l-control" id="l-export-incremental">导出增量（JSON）</button><button class="l-control" id="l-digest">刷新摘要</button></div><div id="l-digest-view"></div><p class="l-feedback" id="l-feedback" role="status"></p></div></section></div></div><div class="l-pager" role="navigation" aria-label="切换页面"><button class="l-dot" data-l-page="0" aria-label="Archive"></button><button class="l-dot" data-l-page="1" aria-label="Overview" aria-current="page"></button><button class="l-dot" data-l-page="2" aria-label="Sources"></button></div></div><script>(${listenerClient.toString()})(${safe});</script>`;
+  return `<style>${LISTENER_CSS}</style><div id="listener" data-page="1"><div class="l-brand">INAL</div><div class="l-head"><h1 id="l-title">Listener(Ⅰ)</h1><span id="l-section">Overview</span></div><div class="l-viewport"><div class="l-track"><section class="l-page" aria-label="Archive"><div class="l-filter"><input id="l-search" type="search" placeholder="搜索原始记录" aria-label="搜索原始记录"><select id="l-source-filter" aria-label="应用筛选"><option value="">所有应用</option></select><select id="l-date-filter" aria-label="日期筛选"><option value="">所有日期</option></select></div><div id="l-list" aria-live="polite"></div><button id="l-more" class="l-more" hidden>加载更多</button></section><section class="l-page l-signal" aria-label="Overview"><div class="l-overview-top"><span>APPLICATION ACTIVITY</span><div class="l-scope" role="group" aria-label="统计范围"><button id="l-scope-today" aria-pressed="true">今日</button><button id="l-scope-total" aria-pressed="false">累计</button></div></div><div class="l-chart"><svg id="l-ring" viewBox="0 0 260 260" role="img" aria-label="应用通知占比"><circle cx="130" cy="130" r="123" fill="none" stroke="var(--l-line)" stroke-dasharray="1 5"/><circle cx="130" cy="130" r="98" fill="none" stroke="var(--l-line)" stroke-width="34"/><g id="l-segments" transform="rotate(-90 130 130)"></g><circle cx="130" cy="130" r="75" fill="none" stroke="var(--l-line)" stroke-width=".7"/></svg><div class="l-chart-center"><span id="l-chart-label">NOTIFICATIONS</span><strong id="l-total">0</strong><small id="l-chart-sub">来自 0 个应用</small></div></div><div class="l-app-heading"><h2>Applications</h2><button id="l-show-records" hidden>查看记录 ›</button><span id="l-app-hint">按接收量排序</span></div><div id="l-apps" class="l-apps"></div><p id="l-empty-apps" class="l-caption" hidden>暂无应用通知；新记录将自动显示。</p><div class="l-overview-footer"><span>本地存储 <b id="l-bytes">—</b></span><span>最近接收 <b id="l-last">—</b></span></div><p class="l-error" id="l-warning" hidden></p></section><section class="l-page" aria-label="Sources"><div id="l-source-state" class="l-source"></div><div class="l-guide"><h2>接入快捷指令</h2><ol><li>复制接收脚本，在 Scriptable 新建脚本，命名 <code>INAL Listener Receiver</code>，粘贴并保存。</li><li>在快捷指令中创建通知自动化，选择 App；将系统提供的完整信息原文赋给 <code>raw</code>。</li><li>将事件时间格式化为带时区的 ISO 8601 字符串，赋给 <code>timestamp</code>。</li><li>添加 Scriptable「运行脚本」，选择刚才的接收脚本，同时将通知的 App 属性（应用名称文本）赋给 <code>name</code>；将包含三个键的字典传入 Parameter。检查返回的 <code>ok</code>。</li></ol><p class="l-caption">不同 iOS 版本可用触发器和字段可能不同。锁屏及后台接收需真机验证。若只能获取当前时间，请明确它是采集时间。</p><div class="l-controls"><button class="l-control" id="l-copy-script">复制接收脚本</button><button class="l-control" id="l-copy-params">复制参数示例</button><button class="l-control" id="l-test">接收测试</button><button class="l-control" id="l-export">导出全部记录（JSON）</button><button class="l-control" id="l-export-incremental">导出增量（JSON）</button><button class="l-control" id="l-digest">刷新摘要</button><button class="l-control" id="l-upload-github">上传到 GitHub</button></div><div id="l-digest-view"></div><p class="l-feedback" id="l-feedback" role="status"></p></div></section></div></div><div class="l-pager" role="navigation" aria-label="切换页面"><button class="l-dot" data-l-page="0" aria-label="Archive"></button><button class="l-dot" data-l-page="1" aria-label="Overview" aria-current="page"></button><button class="l-dot" data-l-page="2" aria-label="Sources"></button></div></div><script>(${listenerClient.toString()})(${safe});</script>`;
 }
 function listenerClient(initial){
   const root=document.getElementById('listener'),$=id=>document.getElementById('l-'+id),track=root.querySelector('.l-track'),pages=[...root.querySelectorAll('.l-page')],names=['Archive','Overview','Sources'];let current=1,seq=0,pending=null,stats=initial,filterTimer,refreshTimer,records=[],archiveOffset=0,archiveTotal=0,revision=0,openId='',gesture=null,scope='today',selectedApp='',renderKey='',disposed=false,suppressClickUntil=0;
@@ -338,7 +393,7 @@ function listenerClient(initial){
     const tail=[];if(d.codes)tail.push('收到验证码 '+d.codes+' 条');if(d.noise)tail.push('噪音 '+d.noise+' 条');
     if(tail.length)view.append(make('p','l-caption',tail.join(' · ')));}
   async function loadDigest(){try{renderDigest(await request('latestDigest'));}catch(_){}}
-  for(const [id,op] of [['copy-script','copyScript'],['copy-params','copyParams'],['test','test'],['export','export'],['export-incremental','exportIncremental']])$(id).onclick=async()=>{const b=$(id);b.disabled=true;set($('feedback'),'正在处理…');try{set($('feedback'),await request(op));}catch(e){set($('feedback'),e.message+'；请重试。');}finally{b.disabled=false;}};$('digest').onclick=async()=>{await loadDigest();set($('feedback'),'摘要由快捷指令定时生成（9/13/19/23 点），已刷新为最新一份。');};
+  for(const [id,op] of [['copy-script','copyScript'],['copy-params','copyParams'],['test','test'],['export','export'],['export-incremental','exportIncremental'],['upload-github','uploadGithub']])$(id).onclick=async()=>{const b=$(id);b.disabled=true;set($('feedback'),'正在处理…');try{set($('feedback'),await request(op));}catch(e){set($('feedback'),e.message+'；请重试。');}finally{b.disabled=false;}};$('digest').onclick=async()=>{await loadDigest();set($('feedback'),'摘要由快捷指令定时生成（9/13/19/23 点），已刷新为最新一份。');};
   loadDigest();
   function pause(){collapse();revision++;root.setAttribute('data-paused','');clearInterval(refreshTimer);clearTimeout(filterTimer);}
   function resume(){if(disposed||document.hidden)return;root.removeAttribute('data-paused');clearInterval(refreshTimer);refreshTimer=setInterval(refresh,3000);if(current===0)loadArchive();refresh();}
@@ -376,6 +431,10 @@ function listenerSession(ctx){
         // 「正在处理」. Summaries are Shortcuts-driven (export/import-digest);
         // this page only displays the latest imported digest.
         case 'latestDigest':return db.latestDigest();
+        case 'uploadGithub':{
+          const r=await listenerUploadGithub(ctx,{storage:db});
+          return r.count?'已上传 '+r.count+' 条通知到 GitHub 私人仓库。':'暂无新通知，无需上传。';
+        }
         case 'test':{
           const r=await listenerReceive(ctx,{raw:'Listener 本地测试（非正式记录）',name:'Listener 测试',timestamp:new Date().toISOString()},{test:true,storage:db});if(!r.ok)throw Error(r.error);return '本地接收与写入测试成功；不计入正式记录。';
         }
